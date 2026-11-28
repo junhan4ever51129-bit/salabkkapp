@@ -1,8 +1,13 @@
 import * as XLSX from 'xlsx';
 import { AppDatabaseState, ScoreValue, Student } from '../types';
 import {
+  LESSON_7_SENTENCES_AND_DIALOGUE_CONTENT_DETAILS,
+  WEEK_5_PRETEST_CONTENT_DETAILS,
+  buildWeek5WeeklyLogs,
   createInitialAppDatabaseState,
   generateDefaultDailyHomeworkRecords,
+  generateWeek3And4DailyHomeworkRecords,
+  generateWeek5DailyHomeworkRecords,
 } from '../data/defaultData';
 import {
   calculateClassChineseResults,
@@ -72,7 +77,7 @@ const DEFAULT_2025_CLASS_IDS = new Set([
   '10C',
 ]);
 
-function mergeWithValidDefaultScores(
+export function mergeWithValidDefaultScores(
   defaults: AppDatabaseState,
   loaded: AppDatabaseState
 ): AppDatabaseState {
@@ -138,6 +143,19 @@ function mergeWithValidDefaultScores(
       finalClasses.push(default10C);
     }
   }
+
+  // Schedule change: move 10A from Thursday Period 1 to Wednesday Period 1 (so Thursday only has 9B)
+  finalClasses = finalClasses.map((cls) => {
+    const cleanCode = cleanClassDisplayCode(cls.name || cls.id);
+    if (cleanCode === '10A' && (cls.scheduleDayKh || '').includes('ព្រហស្បតិ៍')) {
+      return {
+        ...cls,
+        scheduleDayKh: 'ថ្ងៃពុធ',
+        scheduleTime: '13:00-14:30',
+      };
+    }
+    return cls;
+  });
 
   const mergedScores = { ...defaults.scores, ...(loaded.scores || {}) };
   for (const cls of finalClasses) {
@@ -673,6 +691,62 @@ function mergeWithValidDefaultScores(
     }
   }
 
+  // Ensure Lesson 12, 13, 14, 15 lesson plans & curriculum (Weeks 22-37: Mar 29 - Jul 26, 2027)
+  const lateTermKeys = [
+    { id: 'lp-week22-pingpong-vocab', curId: 'cur-22', lessonKey: '来打乒乓球吧', kw: '生词' },
+    { id: 'lp-week23-pingpong-sentences', curId: 'cur-23', lessonKey: '来打乒乓球吧', kw: '句型' },
+    { id: 'lp-week24-pingpong-dialogues', curId: 'cur-24', lessonKey: '来打乒乓球吧', kw: '对话' },
+    { id: 'lp-week25-pingpong-exercises', curId: 'cur-25', lessonKey: '来打乒乓球吧', kw: '练习' },
+    { id: 'lp-week26-weather-vocab', curId: 'cur-26', lessonKey: '明天有小雨', kw: '生词' },
+    { id: 'lp-week27-weather-sentences', curId: 'cur-27', lessonKey: '明天有小雨', kw: '句型' },
+    { id: 'lp-week28-weather-dialogues', curId: 'cur-28', lessonKey: '明天有小雨', kw: '对话' },
+    { id: 'lp-week29-weather-exercises', curId: 'cur-29', lessonKey: '明天有小雨', kw: '练习' },
+    { id: 'lp-week30-park-vocab', curId: 'cur-30', lessonKey: '在公园里', kw: '生词' },
+    { id: 'lp-week31-park-sentences', curId: 'cur-31', lessonKey: '在公园里', kw: '句型' },
+    { id: 'lp-week32-park-dialogues', curId: 'cur-32', lessonKey: '在公园里', kw: '对话' },
+    { id: 'lp-week33-park-exercises', curId: 'cur-33', lessonKey: '在公园里', kw: '练习' },
+    { id: 'lp-week34-sick-vocab', curId: 'cur-34', lessonKey: '我感冒了', kw: '生词' },
+    { id: 'lp-week35-sick-sentences', curId: 'cur-35', lessonKey: '我感冒了', kw: '句型' },
+    { id: 'lp-week36-sick-dialogues', curId: 'cur-36', lessonKey: '我感冒了', kw: '对话' },
+    { id: 'lp-week37-sick-exercises', curId: 'cur-37', lessonKey: '我感冒了', kw: '练习' },
+  ];
+
+  for (const lk of lateTermKeys) {
+    const defaultPlan = defaults.lessonPlans.find(
+      (lp) => lp.id === lk.id || lp.linkedCurriculumId === lk.curId
+    );
+    if (defaultPlan) {
+      const existingIdx = mergedLessonPlans.findIndex(
+        (lp) => lp.id === lk.id || lp.linkedCurriculumId === lk.curId
+      );
+      if (existingIdx >= 0) {
+        if (
+          !mergedLessonPlans[existingIdx].lessonTitle.includes(lk.lessonKey) ||
+          !mergedLessonPlans[existingIdx].lessonTitle.includes(lk.kw)
+        ) {
+          mergedLessonPlans[existingIdx] = defaultPlan;
+        }
+      } else {
+        mergedLessonPlans.push(defaultPlan);
+      }
+    }
+
+    const defaultCur = defaults.curriculumPlan.find((c) => c.id === lk.curId);
+    if (defaultCur) {
+      const curIdx = mergedCurriculum.findIndex((c) => c.id === lk.curId);
+      if (curIdx >= 0) {
+        if (
+          !mergedCurriculum[curIdx].lessonContent.includes(lk.lessonKey) ||
+          !mergedCurriculum[curIdx].lessonContent.includes(lk.kw)
+        ) {
+          mergedCurriculum[curIdx] = defaultCur;
+        }
+      } else {
+        mergedCurriculum.push(defaultCur);
+      }
+    }
+  }
+
   // Ensure weeklyLogs are loaded and contain Week 2 Lesson 7 vocabulary logs
   let mergedWeeklyLogs = loaded.weeklyLogs && loaded.weeklyLogs.length > 0
     ? [...loaded.weeklyLogs]
@@ -693,8 +767,12 @@ function mergeWithValidDefaultScores(
   const hasWeek2Vocab = mergedWeeklyLogs.some(
     (w) =>
       (w.weekLabel && w.weekLabel.includes('សប្តាហ៍ទី២')) ||
-      (w.lessonTitle && w.lessonTitle.includes('你买什么')) ||
-      (w.contentDetails && (w.contentDetails.includes('买 (mǎi') || w.contentDetails.includes('1.买')))
+      w.id.startsWith('wlog-w2-') ||
+      w.id.startsWith('wlog-week2-') ||
+      (w.dateStr &&
+        w.dateStr.includes('/11/2026') &&
+        parseInt(w.dateStr.slice(0, 2), 10) >= 8 &&
+        parseInt(w.dateStr.slice(0, 2), 10) <= 15)
   );
   if (!hasWeek2Vocab) {
     const week2Defaults = defaults.weeklyLogs.filter(
@@ -703,10 +781,127 @@ function mergeWithValidDefaultScores(
     mergedWeeklyLogs = [...week2Defaults, ...mergedWeeklyLogs];
   }
 
+  // Ensure Week 3 (17/11 9C 13:00-14:30; 19/11 10A 13:00-14:30 & 9B 15:00-16:30) is included
+  const hasWeek3Logs = mergedWeeklyLogs.some(
+    (w) =>
+      w.weekLabel?.includes('សប្តាហ៍ទី៣') ||
+      w.id.startsWith('wlog-w3-') ||
+      w.id.startsWith('wlog-week3-')
+  );
+  if (!hasWeek3Logs) {
+    const week3Defaults = defaults.weeklyLogs.filter(
+      (w) => w.weekLabel?.includes('សប្តាហ៍ទី៣') || w.id.startsWith('wlog-w3-')
+    );
+    mergedWeeklyLogs = [...week3Defaults, ...mergedWeeklyLogs];
+  }
+
+  const activeTermId = loaded.currentTermId || defaults.currentTermId || 'term-2026-2027';
+  const termFinalClasses = finalClasses.filter(
+    (c) => (c.termId || 'term-2025-2026') === activeTermId
+  );
+  const week5TargetClasses = termFinalClasses.length > 0 ? termFinalClasses : finalClasses;
+
+  // Ensure Week 4 (26/11 9B តេស្តដើមឆ្នាំ) is included
+  const hasWeek4Logs = mergedWeeklyLogs.some(
+    (w) =>
+      w.weekLabel?.includes('សប្តាហ៍ទី៤') ||
+      w.id.startsWith('wlog-w4-') ||
+      w.id.startsWith('wlog-week4-')
+  );
+  if (!hasWeek4Logs) {
+    const cls9B = week5TargetClasses.find(
+      (c) => cleanClassDisplayCode(c.name || c.id) === '9B' || c.id === '9B'
+    );
+    const week4Defaults = defaults.weeklyLogs
+      .filter((w) => w.weekLabel?.includes('សប្តាហ៍ទី៤') || w.id.startsWith('wlog-w4-'))
+      .map((w) => ({
+        ...w,
+        timeRange: cls9B?.scheduleTime?.trim() || w.timeRange || '15:00-16:30',
+      }));
+    mergedWeeklyLogs = [...week4Defaults, ...mergedWeeklyLogs];
+  }
+
+  // Ensure Week 5 (30/11-02/12 Mon-Wed all classes តេស្តដើមឆ្នាំ; 03/12 Thu ONLY 9B Lesson 7 Sentences & Dialogues)
+  const isWeek5Row = (w: { id: string; weekLabel?: string; dateStr?: string }) =>
+    Boolean(
+      w.weekLabel?.includes('សប្តាហ៍ទី៥') ||
+        w.id.startsWith('wlog-w5-') ||
+        w.id.startsWith('wlog-week5-') ||
+        ['30/11/2026', '01/12/2026', '02/12/2026', '03/12/2026'].includes(w.dateStr || '')
+    );
+  const hasWeek5Logs = mergedWeeklyLogs.some(isWeek5Row);
+  if (!hasWeek5Logs) {
+    const week5Built = buildWeek5WeeklyLogs(week5TargetClasses);
+    mergedWeeklyLogs = [...week5Built, ...mergedWeeklyLogs];
+  } else {
+    const cls9B = week5TargetClasses.find(
+      (c) => cleanClassDisplayCode(c.name || c.id) === '9B' || c.id === '9B'
+    );
+    let hasWeek5Thu9B = false;
+    mergedWeeklyLogs = mergedWeeklyLogs
+      .filter((log) => {
+        if (!isWeek5Row(log)) return true;
+        const isThu = log.dateStr === '03/12/2026' || log.weekdayKh === 'ព្រហស្បតិ៍';
+        if (isThu && cleanClassDisplayCode(log.classId) !== '9B') {
+          // Week 5 Thursday only teaches 9B
+          return false;
+        }
+        return true;
+      })
+      .map((log) => {
+        if (!isWeek5Row(log)) return log;
+        const cleanLogCode = cleanClassDisplayCode(log.classId);
+        const isThu = log.dateStr === '03/12/2026' || log.weekdayKh === 'ព្រហស្បតិ៍';
+        if (isThu && cleanLogCode === '9B') {
+          hasWeek5Thu9B = true;
+          return {
+            ...log,
+            weekLabel: 'សប្តាហ៍ទី៥ (៣០ វិច្ឆិកា - ០៤ ធ្នូ ២០២៦)',
+            dateStr: '03/12/2026',
+            weekdayKh: 'ព្រហស្បតិ៍',
+            timeRange: log.timeRange?.trim() || cls9B?.scheduleTime?.trim() || '15:00-16:30',
+            unitTitle: '第三单元 购物 · ជំពូកទី៣ ការទិញទំនិញ',
+            lessonTitle: '第七课 你买什么？ · មេរៀនទី៧ តើអ្នកទិញអ្វី？ (句型与对话)',
+            contentDetails: LESSON_7_SENTENCES_AND_DIALOGUE_CONTENT_DETAILS,
+          };
+        }
+        // Mon-Wed classes in Week 5 only do តេស្តដើមឆ្នាំ (only 9B studies Lesson 7 句型与对话)
+        if (['30/11/2026', '01/12/2026', '02/12/2026'].includes(log.dateStr || '')) {
+          return {
+            ...log,
+            unitTitle: '学前考试 · ប្រឡងតេស្តដើមឆ្នាំ',
+            lessonTitle: '学前考试 (តេស្តដើមឆ្នាំ) · ការប្រឡងតេស្តវាស់ស្ទង់សមត្ថភាពដើមឆ្នាំ',
+            contentDetails: WEEK_5_PRETEST_CONTENT_DETAILS,
+          };
+        }
+        return log;
+      });
+
+    if (!hasWeek5Thu9B) {
+      const thu9BRow = {
+        id: 'wlog-w5-9B-thu',
+        weekLabel: 'សប្តាហ៍ទី៥ (៣០ វិច្ឆិកា - ០៤ ធ្នូ ២០២៦)',
+        dateStr: '03/12/2026',
+        weekdayKh: 'ព្រហស្បតិ៍',
+        timeRange: cls9B?.scheduleTime?.trim() || '15:00-16:30',
+        classId: '9B',
+        unitTitle: '第三单元 购物 · ជំពូកទី៣ ការទិញទំនិញ',
+        lessonTitle: '第七课 你买什么？ · មេរៀនទី៧ តើអ្នកទិញអ្វី？ (句型与对话)',
+        contentDetails: LESSON_7_SENTENCES_AND_DIALOGUE_CONTENT_DETAILS,
+      };
+      const firstNonWeek5Idx = mergedWeeklyLogs.findIndex((w) => !isWeek5Row(w));
+      if (firstNonWeek5Idx >= 0) {
+        mergedWeeklyLogs.splice(firstNonWeek5Idx, 0, thu9BRow);
+      } else {
+        mergedWeeklyLogs.push(thu9BRow);
+      }
+    }
+  }
+
   // Adjust Week 2 Monday holiday: Monday 09/11/2026 classes generate on Tuesday 10/11/2026
   mergedWeeklyLogs = mergedWeeklyLogs.map((log) => {
     if (
-      (log.weekLabel?.includes('សប្តាហ៍ទី២') || log.lessonTitle?.includes('你买什么')) &&
+      (log.weekLabel?.includes('សប្តាហ៍ទី២') || log.id.startsWith('wlog-w2-') || log.id.startsWith('wlog-week2-')) &&
       (log.dateStr === '09/11/2026' || log.weekdayKh === 'ចន្ទ')
     ) {
       return {
@@ -718,8 +913,11 @@ function mergeWithValidDefaultScores(
     return log;
   });
 
-  // Synchronize teaching hours in weeklyLogs with each class's real scheduleTime
+  // Only fill missing timeRange from class scheduleTime so explicit per-week times (e.g. Week 3 9C 13:00-14:30, 9B 15:00-16:30) are preserved
   mergedWeeklyLogs = mergedWeeklyLogs.map((log) => {
+    if (log.timeRange && log.timeRange.trim()) {
+      return log;
+    }
     const matchedClass = finalClasses.find(
       (c) =>
         cleanClassDisplayCode(c.name || c.id) === cleanClassDisplayCode(log.classId) ||
@@ -778,6 +976,57 @@ function mergeWithValidDefaultScores(
 
   if (mergedDailyHomework.length === 0) {
     mergedDailyHomework = generateDefaultDailyHomeworkRecords(finalClasses, sortedStudents);
+  }
+  const hasWeek3Or4Hw = mergedDailyHomework.some(
+    (r) => r.date === '2026-11-17' || r.date === '2026-11-19' || r.date === '2026-11-26'
+  );
+  if (!hasWeek3Or4Hw) {
+    mergedDailyHomework = [
+      ...generateWeek3And4DailyHomeworkRecords(finalClasses, sortedStudents),
+      ...mergedDailyHomework,
+    ];
+  }
+
+  const hasWeek5Hw = mergedDailyHomework.some(
+    (r) =>
+      r.date === '2026-11-30' ||
+      r.date === '2026-12-01' ||
+      r.date === '2026-12-02' ||
+      r.date === '2026-12-03'
+  );
+  const week5GeneratedHw = generateWeek5DailyHomeworkRecords(week5TargetClasses, sortedStudents);
+  if (!hasWeek5Hw) {
+    mergedDailyHomework = [...week5GeneratedHw, ...mergedDailyHomework];
+  } else {
+    const thu9BHwDefault = week5GeneratedHw.find((r) => r.date === '2026-12-03');
+    let hasThu9BHw = false;
+    mergedDailyHomework = mergedDailyHomework
+      .filter((r) => {
+        if (r.date === '2026-12-03' && cleanClassDisplayCode(r.classId) !== '9B') {
+          return false;
+        }
+        return true;
+      })
+      .map((r) => {
+        if (r.date === '2026-12-03' && cleanClassDisplayCode(r.classId) === '9B') {
+          hasThu9BHw = true;
+          return {
+            ...r,
+            assigned: true,
+            lessonUnitTitle: '第三单元 购物 · ជំពូកទី៣ ការទិញទំនិញ',
+            lessonTitle: '第七课 你买什么？ · មេរៀនទី៧ តើអ្នកទិញអ្វី？ (句型与对话)',
+            lessonContentDetails: LESSON_7_SENTENCES_AND_DIALOGUE_CONTENT_DETAILS,
+            homeworkTitle: 'ចម្លងទម្រង់ល្បះ និងសន្ទនា ២ដង (抄写句型与对话各2遍)',
+            homeworkDetail:
+              'ចម្លងទម្រង់ល្បះទាំង ៥ និងសន្ទនា ចំនួន ២ដង ព្រមទាំងអនុវត្តអានឱ្យស្ទាត់។ (抄写句型与对话各2遍并熟读)',
+            dueDate: 'សប្តាហ៍ក្រោយ (下周交)',
+          };
+        }
+        return r;
+      });
+    if (!hasThu9BHw && thu9BHwDefault) {
+      mergedDailyHomework = [thu9BHwDefault, ...mergedDailyHomework];
+    }
   }
 
   let healedWeeklyLogMeta = loaded.weeklyLogMeta || defaults.weeklyLogMeta;

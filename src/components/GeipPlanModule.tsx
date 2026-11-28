@@ -24,15 +24,19 @@ import {
   syncWeeklyLogsFromDailyHomework,
 } from '../utils/calculations';
 import {
-  DEFAULT_WEEKLY_LOG_META,
-  DEFAULT_WEEKLY_LOGS,
   DEFAULT_WEEK1_WEEKLY_LOG_META,
   DEFAULT_WEEK2_WEEKLY_LOG_META,
-  DEFAULT_WEEK2_WEEKLY_LOGS,
-  DEFAULT_WEEK1_WEEKLY_LOGS,
+  DEFAULT_WEEK3_WEEKLY_LOG_META,
+  DEFAULT_WEEK4_WEEKLY_LOG_META,
+  DEFAULT_WEEK5_WEEKLY_LOG_META,
+  DEFAULT_WEEK3_WEEKLY_LOGS,
+  DEFAULT_WEEK4_WEEKLY_LOGS,
   LESSON_7_VOCAB_CONTENT_DETAILS,
+  buildWeek5WeeklyLogs,
   generateDefaultDailyHomeworkRecords,
   generateWeek2DailyHomeworkRecords,
+  generateWeek3And4DailyHomeworkRecords,
+  generateWeek5DailyHomeworkRecords,
 } from '../data/defaultData';
 import { AiGeneratorBar } from './AiGeneratorBar';
 import { MarkdownCopyBar } from './MarkdownDocumentView';
@@ -171,8 +175,10 @@ export const GeipPlanModule: React.FC<Props> = ({
   const [selectedLessonPlanId, setSelectedLessonPlanId] = useState<string>(
     state.lessonPlans[0]?.id || 'lp-0'
   );
-  const [selectedWeekFilter, setSelectedWeekFilter] = useState<'week2' | 'week1' | 'all'>('week2');
-  const [weekMondayDateInput, setWeekMondayDateInput] = useState('09/11/2026');
+  const [selectedWeekFilter, setSelectedWeekFilter] = useState<
+    'week5' | 'week4' | 'week3' | 'week2' | 'week1' | 'all'
+  >('week5');
+  const [weekMondayDateInput, setWeekMondayDateInput] = useState('30/11/2026');
   const [pendingDeleteLessonPlan, setPendingDeleteLessonPlan] = useState<{
     id: string;
     linkedCurriculumId?: string;
@@ -225,28 +231,72 @@ export const GeipPlanModule: React.FC<Props> = ({
   );
 
   const displayedWeeklyLogs = useMemo(() => {
+    const toIso = (dateStr?: string): string => {
+      if (!dateStr) return '';
+      const iso = ddMmYyyyToIso(dateStr);
+      return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '';
+    };
+
+    if (selectedWeekFilter === 'week5') {
+      const w5 = allWeeklyLogs.filter((w) => {
+        const iso = toIso(w.dateStr);
+        return (
+          w.weekLabel?.includes('សប្តាហ៍ទី៥') ||
+          w.id.startsWith('wlog-w5-') ||
+          w.id.startsWith('wlog-week5-') ||
+          (iso >= '2026-11-30' && iso <= '2026-12-06')
+        );
+      });
+      return w5.length > 0 ? w5 : allWeeklyLogs;
+    }
+    if (selectedWeekFilter === 'week4') {
+      const w4 = allWeeklyLogs.filter((w) => {
+        const iso = toIso(w.dateStr);
+        return (
+          w.weekLabel?.includes('សប្តាហ៍ទី៤') ||
+          w.id.startsWith('wlog-w4-') ||
+          w.id.startsWith('wlog-week4-') ||
+          (iso >= '2026-11-23' && iso <= '2026-11-29')
+        );
+      });
+      return w4.length > 0 ? w4 : allWeeklyLogs;
+    }
+    if (selectedWeekFilter === 'week3') {
+      const w3 = allWeeklyLogs.filter((w) => {
+        const iso = toIso(w.dateStr);
+        return (
+          w.weekLabel?.includes('សប្តាហ៍ទី៣') ||
+          w.id.startsWith('wlog-w3-') ||
+          w.id.startsWith('wlog-week3-') ||
+          (iso >= '2026-11-16' && iso <= '2026-11-22')
+        );
+      });
+      return w3.length > 0 ? w3 : allWeeklyLogs;
+    }
     if (selectedWeekFilter === 'week2') {
-      const w2 = allWeeklyLogs.filter(
-        (w) =>
+      const w2 = allWeeklyLogs.filter((w) => {
+        const iso = toIso(w.dateStr);
+        return (
           w.weekLabel?.includes('សប្តាហ៍ទី២') ||
-          (w.dateStr &&
-            (w.dateStr.includes('/11/2026') || w.dateStr.includes('-11-2026')) &&
-            parseInt(w.dateStr.slice(0, 2), 10) >= 8 &&
-            parseInt(w.dateStr.slice(0, 2), 10) <= 15) ||
-          w.lessonTitle?.includes('你买什么')
-      );
+          w.id.startsWith('wlog-w2-') ||
+          w.id.startsWith('wlog-week2-') ||
+          (iso >= '2026-11-08' && iso <= '2026-11-15')
+        );
+      });
       return w2.length > 0 ? w2 : allWeeklyLogs;
     }
     if (selectedWeekFilter === 'week1') {
-      const w1 = allWeeklyLogs.filter(
-        (w) =>
+      const w1 = allWeeklyLogs.filter((w) => {
+        const iso = toIso(w.dateStr);
+        return (
           w.weekLabel?.includes('សប្តាហ៍ទី១') ||
-          (w.dateStr &&
-            (w.dateStr.includes('/11/2026') || w.dateStr.includes('-11-2026')) &&
-            parseInt(w.dateStr.slice(0, 2), 10) >= 1 &&
-            parseInt(w.dateStr.slice(0, 2), 10) <= 7) ||
+          w.id.startsWith('wlog-w1-') ||
+          w.id.startsWith('wlog-week1-') ||
+          ['wlog-1', 'wlog-2', 'wlog-3', 'wlog-4', 'wlog-5', 'wlog-6', 'wlog-7', 'wlog-8'].includes(w.id) ||
+          (iso >= '2026-11-01' && iso <= '2026-11-07') ||
           w.lessonTitle?.includes('拼音')
-      );
+        );
+      });
       return w1.length > 0 ? w1 : allWeeklyLogs;
     }
     return allWeeklyLogs;
@@ -261,7 +311,22 @@ export const GeipPlanModule: React.FC<Props> = ({
         ? state.weeklyLogMeta
         : DEFAULT_WEEK2_WEEKLY_LOG_META;
     }
-    return state.weeklyLogMeta || DEFAULT_WEEK2_WEEKLY_LOG_META;
+    if (selectedWeekFilter === 'week3') {
+      return state.weeklyLogMeta?.fridayDateStr === '20/11/2026'
+        ? state.weeklyLogMeta
+        : DEFAULT_WEEK3_WEEKLY_LOG_META;
+    }
+    if (selectedWeekFilter === 'week4') {
+      return state.weeklyLogMeta?.fridayDateStr === '27/11/2026'
+        ? state.weeklyLogMeta
+        : DEFAULT_WEEK4_WEEKLY_LOG_META;
+    }
+    if (selectedWeekFilter === 'week5') {
+      return state.weeklyLogMeta?.fridayDateStr === '04/12/2026'
+        ? state.weeklyLogMeta
+        : DEFAULT_WEEK5_WEEKLY_LOG_META;
+    }
+    return state.weeklyLogMeta || DEFAULT_WEEK5_WEEKLY_LOG_META;
   }, [selectedWeekFilter, state.weeklyLogMeta]);
 
   const activeClassStudents = useMemo(
@@ -435,6 +500,8 @@ export const GeipPlanModule: React.FC<Props> = ({
       const isContentField =
         field === 'unitTitle' || field === 'lessonTitle' || field === 'contentDetails';
 
+      const editedLog = baseLogs[editedIdx];
+
       const nextWeeklyLogs = baseLogs.map((w, idx) => {
         if (w.id === id) {
           if (field === 'dateStr') {
@@ -459,13 +526,27 @@ export const GeipPlanModule: React.FC<Props> = ({
           }
           return { ...w, [field]: value };
         }
-        // When autoPropagateWeeklyLogs is enabled, editing lesson content in e.g. 10C (period 1) automatically updates 10B (period 2) and subsequent classes
-        if (autoPropagateWeeklyLogs && isContentField && editedIdx >= 0 && idx > editedIdx) {
+        // When autoPropagateWeeklyLogs is enabled, only propagate within the same week (and never overwrite Week 5 Thu 9B Lesson 7 from Mon-Wed pre-test)
+        const sameWeek =
+          editedLog?.weekLabel && w.weekLabel
+            ? w.weekLabel === editedLog.weekLabel
+            : true;
+        const isProtectedWeek5Thu9B =
+          w.dateStr === '03/12/2026' &&
+          cleanClassDisplayCode(w.classId) === '9B' &&
+          editedLog?.dateStr !== '03/12/2026';
+        if (
+          autoPropagateWeeklyLogs &&
+          isContentField &&
+          editedIdx >= 0 &&
+          idx > editedIdx &&
+          sameWeek &&
+          !isProtectedWeek5Thu9B
+        ) {
           return { ...w, [field]: value };
         }
         return w;
       });
-      const editedLog = baseLogs[editedIdx];
 
       // If timeRange or weekdayKh was changed directly in the weekly log row, also update the matching class in prev.classes
       let nextClasses = prev.classes;
@@ -767,18 +848,37 @@ export const GeipPlanModule: React.FC<Props> = ({
         prev.dailyHomeworkRecords || [],
         prev.weeklyLogs
       );
-      const sourceRow = baseLogs[fromIndex] || baseLogs[0];
+      const displayedIds = new Set(displayedWeeklyLogs.map((d) => d.id));
+      const targetLogs = displayedWeeklyLogs.length > 0 ? displayedWeeklyLogs : baseLogs;
+      const sourceRow = targetLogs[fromIndex] || targetLogs[0];
       if (!sourceRow) return prev;
 
-      const clip = copiedWeeklyLogClip && fromIndex === 0 ? copiedWeeklyLogClip : {
-        sourceClassId: sourceRow.classId,
-        unitTitle: sourceRow.unitTitle,
-        lessonTitle: sourceRow.lessonTitle,
-        contentDetails: sourceRow.contentDetails,
-      };
+      const clip =
+        copiedWeeklyLogClip && fromIndex === 0
+          ? copiedWeeklyLogClip
+          : {
+              sourceClassId: sourceRow.classId,
+              unitTitle: sourceRow.unitTitle,
+              lessonTitle: sourceRow.lessonTitle,
+              contentDetails: sourceRow.contentDetails,
+            };
 
-      const nextWeeklyLogs = baseLogs.map((w, idx) =>
-        idx >= fromIndex
+      const targetIdsToUpdate = new Set(
+        targetLogs
+          .slice(fromIndex)
+          .filter(
+            (w) =>
+              !(
+                w.dateStr === '03/12/2026' &&
+                cleanClassDisplayCode(w.classId) === '9B' &&
+                sourceRow.dateStr !== '03/12/2026'
+              )
+          )
+          .map((w) => w.id)
+      );
+
+      const nextWeeklyLogs = baseLogs.map((w) =>
+        displayedIds.has(w.id) && targetIdsToUpdate.has(w.id)
           ? {
               ...w,
               unitTitle: clip.unitTitle,
@@ -802,6 +902,151 @@ export const GeipPlanModule: React.FC<Props> = ({
       `✓ បានបំពេញ និងចម្លងមេរៀនបន្តបន្ទាប់គ្នាទៅគ្រប់ថ្នាក់រួចរាល់! (已连续复制并生成到后续所有班级)`
     );
     window.setTimeout(() => setWeeklySyncNotice(null), 4000);
+  };
+
+  const handleGenerateWeek3Lesson7VocabDictation = () => {
+    onUpdateState((prev) => {
+      const week3Logs: WeeklyLessonLogItem[] = DEFAULT_WEEK3_WEEKLY_LOGS.map((item) => ({ ...item }));
+      const otherLogs = (prev.weeklyLogs || []).filter(
+        (w) =>
+          !w.weekLabel?.includes('សប្តាហ៍ទី៣') &&
+          !w.id.startsWith('wlog-w3-') &&
+          !w.id.startsWith('wlog-week3-') &&
+          w.dateStr !== '17/11/2026' &&
+          w.dateStr !== '19/11/2026'
+      );
+
+      const week3And4Hw = generateWeek3And4DailyHomeworkRecords(prev.classes, prev.students);
+      const week3Hw = week3And4Hw.filter(
+        (r) => r.date === '2026-11-17' || r.date === '2026-11-19'
+      );
+      const otherHw = (prev.dailyHomeworkRecords || []).filter(
+        (r) => r.date !== '2026-11-17' && r.date !== '2026-11-19'
+      );
+
+      return {
+        ...prev,
+        weeklyLogs: [...week3Logs, ...otherLogs],
+        dailyHomeworkRecords: [...week3Hw, ...otherHw],
+        weeklyLogMeta: DEFAULT_WEEK3_WEEKLY_LOG_META,
+      };
+    });
+    setWeekMondayDateInput('16/11/2026');
+    setSelectedWeekFilter('week3');
+    setWeeklySyncNotice(
+      '✓ បានបង្កើតសប្តាហ៍ទី៣ (១៦-២០ វិច្ឆិកា) ៖ ថ្ងៃអង្គារ ១៧/១១ (9C 13:00-14:30) និងថ្ងៃព្រហស្បតិ៍ ១៩/១១ (10A 13:00-14:30 · 9B 15:00-16:30) មេរៀនទី៧ 生词 & 听写生词 រួចរាល់! (已生成第3周周志：周二17日9C、周四10A/9B第七课生词与听写)'
+    );
+    window.setTimeout(() => setWeeklySyncNotice(null), 5000);
+  };
+
+  const handleGenerateWeek5Logs = () => {
+    onUpdateState((prev) => {
+      const nextClasses = prev.classes.map((cls) => {
+        const cleanCode = cleanClassDisplayCode(cls.name || cls.id);
+        if (cleanCode === '10A') {
+          return {
+            ...cls,
+            scheduleDayKh: 'ថ្ងៃពុធ',
+            scheduleTime: '13:00-14:30',
+          };
+        }
+        return cls;
+      });
+
+      const currentTerm = prev.currentTermId || 'term-2026-2027';
+      const termClasses = nextClasses.filter(
+        (c) => (c.termId || 'term-2025-2026') === currentTerm
+      );
+      const targetClasses = termClasses.length > 0 ? termClasses : nextClasses;
+      const week5Logs = buildWeek5WeeklyLogs(targetClasses);
+
+      const otherLogs = (prev.weeklyLogs || []).filter(
+        (w) =>
+          !w.weekLabel?.includes('សប្តាហ៍ទី៥') &&
+          !w.id.startsWith('wlog-w5-') &&
+          !w.id.startsWith('wlog-week5-') &&
+          w.dateStr !== '30/11/2026' &&
+          w.dateStr !== '01/12/2026' &&
+          w.dateStr !== '02/12/2026' &&
+          w.dateStr !== '03/12/2026'
+      );
+
+      const week5Hw = generateWeek5DailyHomeworkRecords(targetClasses, prev.students);
+      const otherHw = (prev.dailyHomeworkRecords || []).filter(
+        (r) =>
+          r.date !== '2026-11-30' &&
+          r.date !== '2026-12-01' &&
+          r.date !== '2026-12-02' &&
+          r.date !== '2026-12-03'
+      );
+
+      return {
+        ...prev,
+        classes: nextClasses,
+        weeklyLogs: [...week5Logs, ...otherLogs],
+        dailyHomeworkRecords: [...week5Hw, ...otherHw],
+        weeklyLogMeta: DEFAULT_WEEK5_WEEKLY_LOG_META,
+      };
+    });
+    setWeekMondayDateInput('30/11/2026');
+    setSelectedWeekFilter('week5');
+    setWeeklySyncNotice(
+      '✓ បានបង្កើតសប្តាហ៍ទី៥ (៣០ វិច្ឆិកា - ០៤ ធ្នូ) ៖ ថ្ងៃចន្ទ-ពុធ គ្រប់ថ្នាក់ប្រឡងតេស្តដើមឆ្នាំ · ថ្ងៃព្រហស្បតិ៍ ០៣/១២ ថ្នាក់ទី 9B មេរៀនទី៧ (句型与对话) រួចរាល់! (已生成第5周周志：周一至周三所有班级学前考试，周四9B班第七课句型与对话)'
+    );
+    window.setTimeout(() => setWeeklySyncNotice(null), 5500);
+  };
+
+  const handleGenerateWeek4ExamAndSwapSchedule = () => {
+    onUpdateState((prev) => {
+      // Swap 10A from Thursday Period 1 to Wednesday Period 1 (so Thursday only has 9B)
+      const nextClasses = prev.classes.map((cls) => {
+        const cleanCode = cleanClassDisplayCode(cls.name || cls.id);
+        if (cleanCode === '10A') {
+          return {
+            ...cls,
+            scheduleDayKh: 'ថ្ងៃពុធ',
+            scheduleTime: '13:00-14:30',
+          };
+        }
+        return cls;
+      });
+
+      const cls9B = nextClasses.find(
+        (c) => cleanClassDisplayCode(c.name || c.id) === '9B' || c.id === '9B'
+      );
+      const week4Logs: WeeklyLessonLogItem[] = DEFAULT_WEEK4_WEEKLY_LOGS.map((item) => ({
+        ...item,
+        timeRange: cls9B?.scheduleTime?.trim() || item.timeRange || '15:00-16:30',
+      }));
+
+      const otherLogs = (prev.weeklyLogs || []).filter(
+        (w) =>
+          !w.weekLabel?.includes('សប្តាហ៍ទី៤') &&
+          !w.id.startsWith('wlog-w4-') &&
+          !w.id.startsWith('wlog-week4-') &&
+          w.dateStr !== '26/11/2026'
+      );
+
+      const week3And4Hw = generateWeek3And4DailyHomeworkRecords(nextClasses, prev.students);
+      const week4Hw = week3And4Hw.filter((r) => r.date === '2026-11-26');
+      const otherHw = (prev.dailyHomeworkRecords || []).filter(
+        (r) => r.date !== '2026-11-26'
+      );
+
+      return {
+        ...prev,
+        classes: nextClasses,
+        weeklyLogs: [...week4Logs, ...otherLogs],
+        dailyHomeworkRecords: [...week4Hw, ...otherHw],
+        weeklyLogMeta: DEFAULT_WEEK4_WEEKLY_LOG_META,
+      };
+    });
+    setWeekMondayDateInput('23/11/2026');
+    setSelectedWeekFilter('week4');
+    setWeeklySyncNotice(
+      '✓ បានប្តូរកាលវិភាគ (10A → ថ្ងៃពុធ ១៣:០០-១៤:៣០) និងបង្កើតសប្តាហ៍ទី៤ (២៣-២៧ វិច្ឆិកា) ៖ ថ្ងៃព្រហស្បតិ៍ ២៦/១១ ថ្នាក់ទី 9B ប្រឡងតេស្តដើមឆ្នាំ រួចរាល់! (已把10A换到周三第一节并生成第4周周四9B班តេស្តដើមឆ្នាំ考试)'
+    );
+    window.setTimeout(() => setWeeklySyncNotice(null), 5500);
   };
 
   const handleGenerateWeek2Lesson7Vocab = () => {
@@ -1047,6 +1292,26 @@ export const GeipPlanModule: React.FC<Props> = ({
   };
 
   const handleGenerateFull8ClassWeek = () => {
+    if (weekMondayDateInput === '30/11/2026' || selectedWeekFilter === 'week5') {
+      handleGenerateWeek5Logs();
+      return;
+    }
+    if (weekMondayDateInput === '23/11/2026' || selectedWeekFilter === 'week4') {
+      handleGenerateWeek4ExamAndSwapSchedule();
+      return;
+    }
+    if (weekMondayDateInput === '16/11/2026' || selectedWeekFilter === 'week3') {
+      handleGenerateWeek3Lesson7VocabDictation();
+      return;
+    }
+    if (weekMondayDateInput === '09/11/2026' || selectedWeekFilter === 'week2') {
+      handleGenerateWeek2Lesson7Vocab();
+      return;
+    }
+    if (weekMondayDateInput === '02/11/2026' || selectedWeekFilter === 'week1') {
+      handleGenerateWeek1PinyinReview();
+      return;
+    }
     onUpdateState((prev) => {
       const generated: WeeklyLessonLogItem[] =
         prev.classes.length > 0
@@ -1536,7 +1801,15 @@ export const GeipPlanModule: React.FC<Props> = ({
               </button>
             )}
             <MarkdownCopyBar
-              state={state}
+              state={
+                docTab === 'weekly_log'
+                  ? {
+                      ...state,
+                      weeklyLogs: displayedWeeklyLogs,
+                      weeklyLogMeta: weeklyMeta,
+                    }
+                  : state
+              }
               section={
                 docTab === 'curriculum'
                   ? 'curriculum'
@@ -1732,6 +2005,138 @@ export const GeipPlanModule: React.FC<Props> = ({
                       isCurActive
                         ? 'bg-rose-600 text-white shadow-xs ring-2 ring-rose-300'
                         : 'bg-white text-rose-800 hover:bg-rose-100 border border-rose-200'
+                    }`}
+                  >
+                    {wItem.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick jump for Lesson 12 weeks (March 29 - May 3, 2027) */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg bg-amber-50/80 border border-amber-200">
+              <span className="text-[11px] font-bold text-amber-950 shrink-0">
+                មេរៀនទី១២ 来打乒乓球吧 (មីនា–ឧសភា ២០២៧) ៖
+              </span>
+              {[
+                { label: 'សប្តាហ៍ទី១ (29/03 生词)', curId: 'cur-22', planId: 'lp-week22-pingpong-vocab' },
+                { label: 'សប្តាហ៍ទី២ (19/04 句型)', curId: 'cur-23', planId: 'lp-week23-pingpong-sentences' },
+                { label: 'សប្តាហ៍ទី៣ (26/04 对话)', curId: 'cur-24', planId: 'lp-week24-pingpong-dialogues' },
+                { label: 'សប្តាហ៍ទី៤ (03/05 练习)', curId: 'cur-25', planId: 'lp-week25-pingpong-exercises' },
+              ].map((wItem) => {
+                const targetPlan = effectiveLessonPlans.find(
+                  (p) => p.id === wItem.planId || p.linkedCurriculumId === wItem.curId
+                );
+                if (!targetPlan) return null;
+                const isCurActive = activeLessonPlan?.id === targetPlan.id;
+                return (
+                  <button
+                    key={wItem.curId}
+                    type="button"
+                    onClick={() => setSelectedLessonPlanId(targetPlan.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                      isCurActive
+                        ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-300'
+                        : 'bg-white text-amber-800 hover:bg-amber-100 border border-amber-200'
+                    }`}
+                  >
+                    {wItem.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick jump for Lesson 13 weeks (May 10 - May 31, 2027) */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg bg-cyan-50/80 border border-cyan-200">
+              <span className="text-[11px] font-bold text-cyan-950 shrink-0">
+                មេរៀនទី១៣ 明天有小雨 (ខែឧសភា ២០២៧) ៖
+              </span>
+              {[
+                { label: 'សប្តាហ៍ទី១ (10/05 生词)', curId: 'cur-26', planId: 'lp-week26-weather-vocab' },
+                { label: 'សប្តាហ៍ទី២ (17/05 句型)', curId: 'cur-27', planId: 'lp-week27-weather-sentences' },
+                { label: 'សប្តាហ៍ទី៣ (24/05 对话)', curId: 'cur-28', planId: 'lp-week28-weather-dialogues' },
+                { label: 'សប្តាហ៍ទី៤ (31/05 练习)', curId: 'cur-29', planId: 'lp-week29-weather-exercises' },
+              ].map((wItem) => {
+                const targetPlan = effectiveLessonPlans.find(
+                  (p) => p.id === wItem.planId || p.linkedCurriculumId === wItem.curId
+                );
+                if (!targetPlan) return null;
+                const isCurActive = activeLessonPlan?.id === targetPlan.id;
+                return (
+                  <button
+                    key={wItem.curId}
+                    type="button"
+                    onClick={() => setSelectedLessonPlanId(targetPlan.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                      isCurActive
+                        ? 'bg-cyan-600 text-white shadow-xs ring-2 ring-cyan-300'
+                        : 'bg-white text-cyan-800 hover:bg-cyan-100 border border-cyan-200'
+                    }`}
+                  >
+                    {wItem.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick jump for Lesson 14 weeks (June 2027) */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg bg-teal-50/80 border border-teal-200">
+              <span className="text-[11px] font-bold text-teal-950 shrink-0">
+                មេរៀនទី១៤ 在公园里 (ខែមិថុនា ២០២៧) ៖
+              </span>
+              {[
+                { label: 'សប្តាហ៍ទី១ (07/06 生词)', curId: 'cur-30', planId: 'lp-week30-park-vocab' },
+                { label: 'សប្តាហ៍ទី២ (14/06 句型)', curId: 'cur-31', planId: 'lp-week31-park-sentences' },
+                { label: 'សប្តាហ៍ទី៣ (21/06 对话)', curId: 'cur-32', planId: 'lp-week32-park-dialogues' },
+                { label: 'សប្តាហ៍ទី៤ (28/06 练习)', curId: 'cur-33', planId: 'lp-week33-park-exercises' },
+              ].map((wItem) => {
+                const targetPlan = effectiveLessonPlans.find(
+                  (p) => p.id === wItem.planId || p.linkedCurriculumId === wItem.curId
+                );
+                if (!targetPlan) return null;
+                const isCurActive = activeLessonPlan?.id === targetPlan.id;
+                return (
+                  <button
+                    key={wItem.curId}
+                    type="button"
+                    onClick={() => setSelectedLessonPlanId(targetPlan.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                      isCurActive
+                        ? 'bg-teal-600 text-white shadow-xs ring-2 ring-teal-300'
+                        : 'bg-white text-teal-800 hover:bg-teal-100 border border-teal-200'
+                    }`}
+                  >
+                    {wItem.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Quick jump for Lesson 15 weeks (July 2027) */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg bg-fuchsia-50/80 border border-fuchsia-200">
+              <span className="text-[11px] font-bold text-fuchsia-950 shrink-0">
+                មេរៀនទី១៥ 我感冒了 (ខែកក្កដា ២០២៧) ៖
+              </span>
+              {[
+                { label: 'សប្តាហ៍ទី១ (05/07 生词)', curId: 'cur-34', planId: 'lp-week34-sick-vocab' },
+                { label: 'សប្តាហ៍ទី២ (12/07 句型)', curId: 'cur-35', planId: 'lp-week35-sick-sentences' },
+                { label: 'សប្តាហ៍ទី៣ (19/07 对话)', curId: 'cur-36', planId: 'lp-week36-sick-dialogues' },
+                { label: 'សប្តាហ៍ទី៤ (26/07 练习)', curId: 'cur-37', planId: 'lp-week37-sick-exercises' },
+              ].map((wItem) => {
+                const targetPlan = effectiveLessonPlans.find(
+                  (p) => p.id === wItem.planId || p.linkedCurriculumId === wItem.curId
+                );
+                if (!targetPlan) return null;
+                const isCurActive = activeLessonPlan?.id === targetPlan.id;
+                return (
+                  <button
+                    key={wItem.curId}
+                    type="button"
+                    onClick={() => setSelectedLessonPlanId(targetPlan.id)}
+                    className={`px-2.5 py-1 rounded text-[11px] font-bold transition-all cursor-pointer ${
+                      isCurActive
+                        ? 'bg-fuchsia-600 text-white shadow-xs ring-2 ring-fuchsia-300'
+                        : 'bg-white text-fuchsia-800 hover:bg-fuchsia-100 border border-fuchsia-200'
                     }`}
                   >
                     {wItem.label}
@@ -2003,8 +2408,35 @@ export const GeipPlanModule: React.FC<Props> = ({
                 </label>
                 <button
                   type="button"
+                  onClick={handleGenerateWeek5Logs}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-teal-600 text-white font-bold hover:bg-teal-700 shadow-2xs cursor-pointer ring-2 ring-teal-200"
+                  title="បង្កើតសប្តាហ៍ទី៥ (៣០ វិច្ឆិកា - ០៤ ធ្នូ) ៖ ថ្ងៃចន្ទ-ពុធ គ្រប់ថ្នាក់ប្រឡងតេស្តដើមឆ្នាំ · ថ្ងៃព្រហស្បតិ៍ 9B មេរៀនទី៧ 句型与对话"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>+ បង្កើតសប្តាហ៍ទី៥ (ចន្ទ-ពុធ តេស្តដើមឆ្នាំ · ព្រហ 9B 句型与对话)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleGenerateWeek4ExamAndSwapSchedule}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-600 text-white font-bold hover:bg-rose-700 shadow-2xs cursor-pointer ring-2 ring-rose-200"
+                  title="ប្តូរកាលវិភាគ 10A ពីថ្ងៃព្រហស្បតិ៍ ម៉ោងទី១ ទៅថ្ងៃពុធ ម៉ោងទី១ និងបង្កើតសប្តាហ៍ទី៤ (២៣-២៧ វិច្ឆិកា) 9B ប្រឡងតេស្តដើមឆ្នាំ"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>+ បង្កើតសប្តាហ៍ទី៤ (9B តេស្តដើមឆ្នាំ & ប្តូរ 10A→ពុធ)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleGenerateWeek3Lesson7VocabDictation}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-violet-600 text-white font-bold hover:bg-violet-700 shadow-2xs cursor-pointer ring-2 ring-violet-200"
+                  title="បង្កើតសប្តាហ៍ទី៣ (១៦-២០ វិច្ឆិកា) ៖ ថ្ងៃអង្គារ ១៧/១១ 9C (13:00-14:30) និងថ្ងៃព្រហស្បតិ៍ ១៩/១១ (10A ម៉ោងទី១, 9B ម៉ោងទី២) មេរៀនទី៧ 生词 & 听写生词"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>+ បង្កើតសប្តាហ៍ទី៣ (9C/10A/9B មេរៀនទី៧ 生词 & 听写)</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleGenerateWeek2Lesson7Vocab}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold hover:bg-indigo-700 shadow-2xs cursor-pointer ring-2 ring-indigo-300"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold hover:bg-indigo-700 shadow-2xs cursor-pointer"
                   title="កំណត់សប្តាហ៍ទី២ (០៩-១៣ វិច្ឆិកា) មេរៀនទី៧ អ្នកទិញអ្វី？ (ពាក្យថ្មី ១១ពាក្យ) និងកិច្ចការផ្ទះចម្លង ៥ដង (ថ្ងៃចន្ទឈប់សម្រាក បង្កើតនៅថ្ងៃអង្គារ)"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -2056,7 +2488,49 @@ export const GeipPlanModule: React.FC<Props> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-300 rounded-lg p-3 text-xs shadow-2xs no-print">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-bold text-slate-800">ជ្រើសរើសសប្តាហ៍ (选择教学周) ៖</span>
-              <div className="inline-flex rounded-lg p-0.5 bg-slate-100 border border-slate-200">
+              <div className="inline-flex flex-wrap rounded-lg p-0.5 bg-slate-100 border border-slate-200 gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedWeekFilter('week5');
+                    setWeekMondayDateInput('30/11/2026');
+                  }}
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                    selectedWeekFilter === 'week5'
+                      ? 'bg-teal-600 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-teal-800'
+                  }`}
+                >
+                  ⭐ សប្តាហ៍ទី៥ (៣០ វិច្ឆិកា - ០៤ ធ្នូ · តេស្តដើមឆ្នាំ & 9B 句型与对话)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedWeekFilter('week4');
+                    setWeekMondayDateInput('23/11/2026');
+                  }}
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                    selectedWeekFilter === 'week4'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-rose-800'
+                  }`}
+                >
+                  ⭐ សប្តាហ៍ទី៤ (២៣-២៧ វិច្ឆិកា · 9B តេស្តដើមឆ្នាំ)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedWeekFilter('week3');
+                    setWeekMondayDateInput('16/11/2026');
+                  }}
+                  className={`px-3 py-1 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                    selectedWeekFilter === 'week3'
+                      ? 'bg-violet-600 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-violet-800'
+                  }`}
+                >
+                  ⭐ សប្តាហ៍ទី៣ (១៦-២០ វិច្ឆិកា · មេរៀនទី៧ 生词 & 听写)
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -2069,7 +2543,7 @@ export const GeipPlanModule: React.FC<Props> = ({
                       : 'text-slate-700 hover:text-indigo-800'
                   }`}
                 >
-                  ⭐ សប្តាហ៍ទី២ (០៩-១៣ វិច្ឆិកា · មេរៀនទី៧ ពាក្យថ្មី)
+                  សប្តាហ៍ទី២ (០៩-១៣ វិច្ឆិកា · មេរៀនទី៧ 生词)
                 </button>
                 <button
                   type="button"
@@ -2099,6 +2573,21 @@ export const GeipPlanModule: React.FC<Props> = ({
               </div>
             </div>
 
+            {selectedWeekFilter === 'week5' && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-teal-50 border border-teal-300 text-teal-900 font-bold text-[11px]">
+                <span>📝 សប្តាហ៍ទី៥ (៣០ វិច្ឆិកា - ០៤ ធ្នូ) ៖ ថ្ងៃចន្ទ-ពុធ គ្រប់ថ្នាក់ប្រឡងតេស្តដើមឆ្នាំ (រួមទាំង 10A ថ្ងៃពុធ ម៉ោងទី១) · ថ្ងៃព្រហស្បតិ៍ ០៣/១២ ថ្នាក់ទី 9B បន្តមេរៀនទី៧ (句型与对话)</span>
+              </div>
+            )}
+            {selectedWeekFilter === 'week4' && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-50 border border-rose-300 text-rose-900 font-bold text-[11px]">
+                <span>🔄 សប្តាហ៍ទី៤ (២៣-២៧ វិច្ឆិកា) ៖ ថ្ងៃចន្ទ-ពុធ មិនមានម៉ោងបង្រៀន · បានប្តូរ 10A ពីថ្ងៃព្រហស្បតិ៍ ម៉ោងទី១ ទៅថ្ងៃពុធ ម៉ោងទី១ ដូច្នេះថ្ងៃព្រហស្បតិ៍ ២៦/១១ បង្រៀនតែថ្នាក់ទី 9B (ប្រឡងតេស្តដើមឆ្នាំ)</span>
+              </div>
+            )}
+            {selectedWeekFilter === 'week3' && (
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-50 border border-violet-300 text-violet-900 font-bold text-[11px]">
+                <span>📅 សប្តាហ៍ទី៣ (១៦-២០ វិច្ឆិកា) ៖ បង្រៀនថ្ងៃអង្គារ ១៧/១១ (9C 13:00-14:30) · ថ្ងៃពុធមិនមានម៉ោង · ថ្ងៃព្រហស្បតិ៍ ១៩/១១ (ម៉ោងទី១ 10A · ម៉ោងទី២ 9B) — មេរៀនទី៧ 生词 & 听写生词</span>
+              </div>
+            )}
             {selectedWeekFilter === 'week2' && (
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-300 text-amber-900 font-bold text-[11px]">
                 <span>🎉 ថ្ងៃចន្ទ ០៩/១១ បុណ្យឯករាជ្យជាតិ (សាលាឈប់សម្រាក) ៖ ថ្នាក់ ១០C និង ១០B បង្កើតនៅថ្ងៃអង្គារ ១០/១១/២០២៦ (周一放假，周一班级直接在周二生成)</span>
@@ -2229,6 +2718,13 @@ export const GeipPlanModule: React.FC<Props> = ({
                                   <option value="25/11/2026|ពុធ">25/11/2026 (ពុធ · 星期三)</option>
                                   <option value="26/11/2026|ព្រហស្បតិ៍">26/11/2026 (ព្រហស្បតិ៍ · 星期四)</option>
                                   <option value="27/11/2026|សុក្រ">27/11/2026 (សុក្រ · 星期五)</option>
+                                </optgroup>
+                                <optgroup label="📅 សប្តាហ៍ទី៥ (第5周 30/11 ~ 04/12)">
+                                  <option value="30/11/2026|ចន្ទ">30/11/2026 (ចន្ទ · 星期一)</option>
+                                  <option value="01/12/2026|អង្គារ">01/12/2026 (អង្គារ · 星期二)</option>
+                                  <option value="02/12/2026|ពុធ">02/12/2026 (ពុធ · 星期三)</option>
+                                  <option value="03/12/2026|ព្រហស្បតិ៍">03/12/2026 (ព្រហស្បតិ៍ · 星期四)</option>
+                                  <option value="04/12/2026|សុក្រ">04/12/2026 (សុក្រ · 星期五)</option>
                                 </optgroup>
                               </select>
                             </label>

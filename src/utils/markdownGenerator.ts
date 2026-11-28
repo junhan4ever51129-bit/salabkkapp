@@ -755,10 +755,27 @@ export function generateCurriculumMarkdown(state: AppDatabaseState): string {
     `| :---: | :---: | :---: | :--- | :---: | :---: | :--- |`,
   ];
 
+  let lastMonthKey = '';
   state.curriculumPlan.forEach((item, idx) => {
+    const cleanMonth = (item.monthNameKh || '').replace(/^ខែ\s*/g, '').trim();
+    const monthCell =
+      cleanMonth && cleanMonth !== lastMonthKey ? `**${cleanMonth}**` : '';
+    if (cleanMonth) {
+      lastMonthKey = cleanMonth;
+    }
+
+    const rawWeek = String(item.weekNumber || '')
+      .replace(/^សប្តាហ៍ទី\s*/g, '')
+      .replace(/^សប្តាហ៍\s*/g, '')
+      .replace(/[០-៩]/g, (ch) => String('០១២៣៤៥៦៧៨៩'.indexOf(ch)))
+      .trim();
+    const weekCell = rawWeek
+      ? formatNumeral(rawWeek, state.useKhmerNumerals)
+      : '';
+
     const cleanContent = item.lessonContent.replace(/\r?\n/g, '<br/>');
     lines.push(
-      `| ${formatNumeral(idx + 1, state.useKhmerNumerals)} | **${item.monthNameKh}** | សប្តាហ៍ទី${item.weekNumber} | ${cleanContent} | ${item.pageNumber} | **${item.hours}** | ${item.note || ''} |`
+      `| ${formatNumeral(idx + 1, state.useKhmerNumerals)} | ${monthCell} | ${weekCell} | ${cleanContent} | ${item.pageNumber} | **${item.hours}** | |`
     );
   });
 
@@ -785,7 +802,7 @@ export function generateWeeklyLogMarkdown(state: AppDatabaseState): string {
   const lines: string[] = [
     getOfficialHeaderMarkdown(state),
     ``,
-    `# សរមង់អត្ថបទប្រចាំសប្តាហ៍`,
+    `# សម្រង់អត្ថបទប្រចាំសប្តាហ៍`,
     `## ឆ្នាំសិក្សា ${state.schoolInfo.academicYear}`,
     ``,
     `- **គ្រូមុខវិជ្ជា ៖** ${state.schoolInfo.teacherName}`,

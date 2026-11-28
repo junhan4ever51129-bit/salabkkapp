@@ -60,10 +60,16 @@ function convertSinglePageToA4Html(mdPage: string): string {
         rows[0]?.includes('កម្រិតថ្នាក់') && rows[0]?.includes('សៀវភៅគោល');
       const isWeeklyLogTable =
         rows[0]?.includes('កាលបរិច្ឆេទ') && rows[0]?.includes('ខ្លឹមសារមេរៀន');
+      const isCurriculumTable =
+        rows[0]?.includes('ខែ') &&
+        rows[0]?.includes('សប្តាហ៍') &&
+        rows[0]?.includes('ខ្លឹមសារមេរៀន (教学内容)');
       const extraClass = isScheduleTable
         ? ' a4-nowrap-table'
         : isWeeklyLogTable
         ? ' a4-weekly-table'
+        : isCurriculumTable
+        ? ' a4-curriculum-table'
         : '';
       out.push(
         `<table class="a4-table${extraClass}" border="1" cellspacing="0" cellpadding="6">`
@@ -345,6 +351,38 @@ export function buildStandaloneHtmlDocument(
     white-space: nowrap;
     text-align: center;
     vertical-align: middle;
+  }
+  table.a4-curriculum-table th:nth-child(1),
+  table.a4-curriculum-table td:nth-child(1),
+  table.a4-curriculum-table th:nth-child(2),
+  table.a4-curriculum-table td:nth-child(2),
+  table.a4-curriculum-table th:nth-child(3),
+  table.a4-curriculum-table td:nth-child(3),
+  table.a4-curriculum-table th:nth-child(6),
+  table.a4-curriculum-table td:nth-child(6),
+  table.a4-curriculum-table th:nth-child(7),
+  table.a4-curriculum-table td:nth-child(7) {
+    white-space: nowrap;
+    word-break: keep-all;
+    overflow-wrap: normal;
+    text-align: center;
+    vertical-align: middle;
+  }
+  table.a4-curriculum-table th:nth-child(5),
+  table.a4-curriculum-table td:nth-child(5) {
+    word-break: keep-all;
+    overflow-wrap: normal;
+    text-align: center;
+    vertical-align: middle;
+    min-width: 72px;
+  }
+  table.a4-curriculum-table th:nth-child(4),
+  table.a4-curriculum-table td:nth-child(4) {
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+  table.a4-curriculum-table td:nth-child(7) {
+    min-width: 58px;
   }
   .a4-official-signature {
     display: flex;

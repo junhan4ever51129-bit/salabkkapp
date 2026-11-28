@@ -2494,6 +2494,14 @@ export function syncWeeklyLogsFromDailyHomework(
 ): WeeklyLessonLogItem[] {
   if (!classes || classes.length === 0) return prevWeeklyLogs;
 
+  // When simply reading/displaying existing multi-week logs (e.g. Week 1..Week 4 in GeipPlanModule or HTML export),
+  // preserve every row's exact date, timeRange, order, and week grouping without overwriting or injecting missing classes.
+  if (prevWeeklyLogs && prevWeeklyLogs.length > 0 && !editedClassId && !activeDateIso) {
+    return prevWeeklyLogs;
+  }
+
+  const targetDateStr = activeDateIso ? isoToDdMmYyyy(activeDateIso) : '';
+
   const findRecordForClass = (cls: ClassGroup): DailyHomeworkRecord | undefined => {
     const cleanCode = cleanClassDisplayCode(cls.name || cls.id);
     if (activeDateIso) {
@@ -2525,9 +2533,18 @@ export function syncWeeklyLogsFromDailyHomework(
 
   const classLogs = classes.map((cls, idx) => {
     const cleanCode = cleanClassDisplayCode(cls.name || cls.id) || cls.name || cls.id;
-    const existingLog = prevWeeklyLogs.find(
-      (w) => !usedLogIds.has(w.id) && cleanClassDisplayCode(w.classId) === cleanCode
-    );
+    const existingLog =
+      (targetDateStr
+        ? prevWeeklyLogs.find(
+            (w) =>
+              !usedLogIds.has(w.id) &&
+              cleanClassDisplayCode(w.classId) === cleanCode &&
+              w.dateStr === targetDateStr
+          )
+        : undefined) ||
+      prevWeeklyLogs.find(
+        (w) => !usedLogIds.has(w.id) && cleanClassDisplayCode(w.classId) === cleanCode
+      );
     if (existingLog) {
       usedLogIds.add(existingLog.id);
     }
@@ -2595,7 +2612,10 @@ export function syncWeeklyLogsFromDailyHomework(
       weekLabel: existingLog?.weekLabel || `សប្តាហ៍ (${dateStr})`,
       dateStr,
       weekdayKh: resolvedWeekday,
-      timeRange: (cls.scheduleTime && cls.scheduleTime.trim()) || existingLog?.timeRange || '13:00-14:30',
+      timeRange:
+        (existingLog?.timeRange && existingLog.timeRange.trim()) ||
+        (cls.scheduleTime && cls.scheduleTime.trim()) ||
+        '13:00-14:30',
       classId: existingLog?.classId || cleanCode,
       unitTitle,
       lessonTitle,
@@ -2607,14 +2627,8 @@ export function syncWeeklyLogsFromDailyHomework(
     };
   });
 
-  // Preserve any extra rows manually added by the teacher (e.g. via + បន្ថែមជួរ or Copy -> Add Next Row)
-  const extraManualLogs = prevWeeklyLogs.filter(
-    (w) =>
-      !usedLogIds.has(w.id) &&
-      (w.id.startsWith('wlog-manual-') ||
-        w.id.startsWith('wlog-paste-') ||
-        prevWeeklyLogs.length > classes.length)
-  );
+  // Preserve any extra rows or other weeks' logs
+  const extraManualLogs = prevWeeklyLogs.filter((w) => !usedLogIds.has(w.id));
 
   return [...classLogs, ...extraManualLogs];
 }

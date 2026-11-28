@@ -9,6 +9,7 @@ import { createInitialAppDatabaseState } from './data/defaultData';
 import {
   loadStateFromCloud,
   loadStateFromIndexedDB,
+  mergeWithValidDefaultScores,
   saveStateToIndexedDB,
   syncStateToCloud,
 } from './utils/storage';
@@ -69,9 +70,13 @@ export default function App() {
           // If cloud has more updated data or local is just initial default
           const cloudHasCustomClasses = cloud.classes && cloud.classes.length > 0;
           if (cloudHasCustomClasses) {
-            setState(cloud);
+            const hydratedCloud = mergeWithValidDefaultScores(
+              createInitialAppDatabaseState(),
+              cloud
+            );
+            setState(hydratedCloud);
             setIsLoaded(true);
-            void saveStateToIndexedDB(cloud);
+            void saveStateToIndexedDB(hydratedCloud);
             return;
           }
         }
