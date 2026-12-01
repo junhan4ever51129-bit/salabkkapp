@@ -30,6 +30,8 @@ export type MarkdownDocSection =
   | 'all'
   | 'roster_schedule'
   | 'scores'
+  | 'semester1_scores'
+  | 'semester2_scores'
   | 'monthly_breakdown'
   | 'student_stats'
   | 'teacher_checklist'
@@ -1097,6 +1099,9 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
       return shortDate;
     });
 
+    const hasPerfCols = cfg.sessionCount > 0;
+    const hRowSpan = hasPerfCols ? 2 : 1;
+
     const lines: string[] = [
       getOfficialHeaderMarkdown(state),
       ``,
@@ -1107,23 +1112,31 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
       `<table class="a4-table a4-singleline-table" border="1" cellspacing="0" cellpadding="3">`,
       `  <thead>`,
       `    <tr>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">ល.រ</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">ឈ្មោះ</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">ភេទ</th>`,
-      `      <th colspan="${cfg.sessionCount}" style="text-align:center;white-space:nowrap;">សកម្មភាពក្នុងថ្នាក់រៀន</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">សកម្មភាព (${cfg.performanceMax})</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">វត្តមាន (${cfg.attendanceMax})</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">កិច្ចការផ្ទះ (${cfg.homeworkMax})</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">ប្រឡង (${cfg.examMax})</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">ពិន្ទុសរុប (${maxTotal})</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">ចំ.ថ្នាក់</th>`,
-      `      <th rowspan="2" style="text-align:center;white-space:nowrap;">និទ្ទេស</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ល.រ</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ឈ្មោះ</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ភេទ</th>`,
+      ...(hasPerfCols
+        ? [
+            `      <th colspan="${cfg.sessionCount}" style="text-align:center;white-space:nowrap;">សកម្មភាពក្នុងថ្នាក់រៀន</th>`,
+          ]
+        : []),
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">សកម្មភាព (${cfg.performanceMax})</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">វត្តមាន (${cfg.attendanceMax})</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">កិច្ចការផ្ទះ (${cfg.homeworkMax})</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ប្រឡង (${cfg.examMax})</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ពិន្ទុសរុប (${maxTotal})</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ចំ.ថ្នាក់</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">និទ្ទេស</th>`,
       `    </tr>`,
-      `    <tr>`,
-      ...sessionHeaders.map(
-        (h) => `      <th style="text-align:center;font-size:8.5pt;white-space:nowrap;">${h}</th>`
-      ),
-      `    </tr>`,
+      ...(hasPerfCols
+        ? [
+            `    <tr>`,
+            ...sessionHeaders.map(
+              (h) => `      <th style="text-align:center;font-size:8.5pt;white-space:nowrap;">${h}</th>`
+            ),
+            `    </tr>`,
+          ]
+        : []),
       `  </thead>`,
       `  <tbody>`,
     ];
@@ -1142,7 +1155,7 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
         `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(idx + 1, state.useKhmerNumerals)}</td>`,
         `      <td style="white-space:nowrap;">${r.name}</td>`,
         `      <td style="text-align:center;white-space:nowrap;">${r.gender === 'F' ? 'ស' : 'ប'}</td>`,
-        markCells,
+        ...(markCells ? [markCells] : []),
         `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(r.performanceScore, state.useKhmerNumerals)}</td>`,
         `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(r.attendanceScore, state.useKhmerNumerals)}</td>`,
         `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(r.homeworkScore, state.useKhmerNumerals)}</td>`,
@@ -1172,17 +1185,199 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
   return classPages.join('\n\n===A4_PAGE_BREAK===\n\n');
 }
 
+export interface SemesterScoreSheetColumn {
+  id: string;
+  labelKh: string;
+}
+
+export function getSemesterScoreSheetColumns(
+  state: AppDatabaseState,
+  semester: 1 | 2
+): SemesterScoreSheetColumn[] {
+  if (semester === 1) {
+    const sem1Defaults: SemesterScoreSheetColumn[] = [
+      { id: 'dec', labelKh: 'ធ្នូ' },
+      { id: 'jan', labelKh: 'មករា' },
+      { id: 'feb', labelKh: 'កុម្ភៈ' },
+      { id: 'mar', labelKh: 'មីនា' },
+      { id: 'sem1', labelKh: 'ឆមាសទី១' },
+    ];
+    return sem1Defaults.map((def) => {
+      const matched = state.months.find((m) => m.id === def.id);
+      const cleanName = matched
+        ? matched.nameKh.replace(/^ខែ\s*/g, '').trim()
+        : def.labelKh;
+      return { id: def.id, labelKh: cleanName || def.labelKh };
+    });
+  }
+
+  const sem2Defaults: SemesterScoreSheetColumn[] = [
+    { id: 'may', labelKh: 'ឧសភា' },
+    { id: 'jun', labelKh: 'មិថុនា' },
+    { id: 'jul', labelKh: 'កក្កដា' },
+    { id: 'aug', labelKh: 'សីហា' },
+    { id: 'sem2', labelKh: 'ឆមាសទី២' },
+  ];
+  const enabledSem2 = state.months.filter((m) => m.enabled && m.semester === 2);
+  if (enabledSem2.length > 0) {
+    return enabledSem2.map((m) => ({
+      id: m.id,
+      labelKh: m.nameKh.replace(/^ខែ\s*/g, '').trim(),
+    }));
+  }
+  return sem2Defaults;
+}
+
+function escapeHtmlText(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function generateSemesterScoreSheetMarkdown(
+  state: AppDatabaseState,
+  selectedClassId: string,
+  semester: 1 | 2,
+  onlySelectedClass = false
+): string {
+  const columns = getSemesterScoreSheetColumns(state, semester);
+  const semKey = semester === 1 ? 'sem1' : 'sem2';
+  const titleKh =
+    semester === 1
+      ? 'បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី១'
+      : 'បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី២';
+  const currentTerm =
+    state.academicTerms?.find((t) => t.id === state.currentTermId)?.nameKh ||
+    state.schoolInfo.academicYear ||
+    '២០២៦ ~ ២០២៧';
+
+  const targetClasses =
+    onlySelectedClass && selectedClassId && selectedClassId !== 'ALL'
+      ? state.classes.filter((c) => c.id === selectedClassId)
+      : state.classes;
+
+  const classesToRender = targetClasses.length > 0 ? targetClasses : state.classes;
+
+  const classPages = classesToRender.map((cls) => {
+    const classStudents = sortStudentsByKhmerName(
+      state.students.filter((s) => s.classId === cls.id)
+    );
+    const femaleCount = classStudents.filter((s) => s.gender === 'F').length;
+    const manualClassData = state.manualSemesterScoreSheets?.[cls.id]?.[semKey] || {};
+
+    const periodHeadersRow1 = columns
+      .map(
+        (col) =>
+          `      <th colspan="2" style="text-align:center;vertical-align:middle;">${escapeHtmlText(
+            col.labelKh
+          )}</th>`
+      )
+      .join('\n');
+
+    const periodHeadersRow2 = columns
+      .map(
+        () =>
+          `      <th class="sem-sub-col" style="text-align:center;vertical-align:middle;">ពិន្ទុ</th>\n      <th class="sem-sub-col" style="text-align:center;vertical-align:middle;">និទ្ទេស</th>`
+      )
+      .join('\n');
+
+    const lines: string[] = [
+      getOfficialHeaderMarkdown(state),
+      ``,
+      `# ${titleKh}`,
+      `## ថ្នាក់ទី ${cls.name} · ឆ្នាំសិក្សា ${formatNumeral(currentTerm, state.useKhmerNumerals)}`,
+      ``,
+      `- **មុខវិជ្ជា ៖** **${state.schoolInfo.subjectNameKh}** · **គ្រូមុខវិជ្ជា ៖** **${state.schoolInfo.teacherName}** · **សិស្សសរុប ៖** **${formatNumeral(classStudents.length, state.useKhmerNumerals)} នាក់** (ស្រី **${formatNumeral(femaleCount, state.useKhmerNumerals)} នាក់**)`,
+      ``,
+      `<table class="a4-table a4-semester-score-table" border="1" cellspacing="0" cellpadding="4">`,
+      `  <thead>`,
+      `    <tr>`,
+      `      <th rowspan="2" class="sem-no-col" style="text-align:center;vertical-align:middle;">ល.រ</th>`,
+      `      <th rowspan="2" class="sem-name-col" style="text-align:center;vertical-align:middle;">គោត្តនាម និងនាម</th>`,
+      `      <th rowspan="2" class="sem-gender-col" style="text-align:center;vertical-align:middle;">ភេទ</th>`,
+      periodHeadersRow1,
+      `    </tr>`,
+      `    <tr>`,
+      periodHeadersRow2,
+      `    </tr>`,
+      `  </thead>`,
+      `  <tbody>`,
+    ];
+
+    classStudents.forEach((stu, idx) => {
+      const stuManual = manualClassData[stu.id] || {};
+      const cellPairs = columns
+        .map((col) => {
+          const entry = stuManual[col.id];
+          const scoreTxt = entry?.score ? escapeHtmlText(entry.score.trim()) : '';
+          const gradeTxt = entry?.grade ? escapeHtmlText(entry.grade.trim()) : '';
+          return `      <td class="sem-cell">${scoreTxt}</td>\n      <td class="sem-cell">${gradeTxt}</td>`;
+        })
+        .join('\n');
+
+      lines.push(
+        `    <tr>`,
+        `      <td class="sem-no-col" style="text-align:center;vertical-align:middle;">${formatNumeral(
+          idx + 1,
+          state.useKhmerNumerals
+        )}</td>`,
+        `      <td class="sem-name-col" style="text-align:left;vertical-align:middle;">${escapeHtmlText(
+          stu.name
+        )}</td>`,
+        `      <td class="sem-gender-col" style="text-align:center;vertical-align:middle;">${
+          stu.gender === 'F' ? 'ស' : 'ប'
+        }</td>`,
+        cellPairs,
+        `    </tr>`
+      );
+    });
+
+    lines.push(
+      `  </tbody>`,
+      `</table>`,
+      getSignatureBlockMarkdown(
+        state,
+        true,
+        undefined,
+        undefined,
+        `semester${semester}_scores_${cls.id}`
+      )
+    );
+
+    return lines.join('\n');
+  });
+
+  return classPages.join('\n\n===A4_PAGE_BREAK===\n\n');
+}
+
 export function generateFullTeachingDocumentMarkdown(
   state: AppDatabaseState,
   section: MarkdownDocSection,
   selectedClassId: string,
-  selectedMonthId: string
+  selectedMonthId: string,
+  onlySelectedClass = false
 ): string {
   switch (section) {
     case 'roster_schedule':
       return generateRosterAndScheduleMarkdown(state, selectedClassId);
     case 'scores':
       return generateScoresMarkdown(state, selectedClassId, selectedMonthId);
+    case 'semester1_scores':
+      return generateSemesterScoreSheetMarkdown(
+        state,
+        selectedClassId,
+        1,
+        onlySelectedClass
+      );
+    case 'semester2_scores':
+      return generateSemesterScoreSheetMarkdown(
+        state,
+        selectedClassId,
+        2,
+        onlySelectedClass
+      );
     case 'monthly_breakdown':
       return generateMonthlyBreakdownAndPerformanceMarkdown(
         state,
@@ -1217,6 +1412,10 @@ export function generateFullTeachingDocumentMarkdown(
         generateMonthlyBreakdownAndPerformanceMarkdown(state, selectedClassId, selectedMonthId),
         `\n\n===A4_PAGE_BREAK===\n\n`,
         generateScoresMarkdown(state, selectedClassId, selectedMonthId),
+        `\n\n===A4_PAGE_BREAK===\n\n`,
+        generateSemesterScoreSheetMarkdown(state, selectedClassId, 1, false),
+        `\n\n===A4_PAGE_BREAK===\n\n`,
+        generateSemesterScoreSheetMarkdown(state, selectedClassId, 2, false),
         `\n\n===A4_PAGE_BREAK===\n\n`,
         generateStudentStatsMarkdown(state, selectedClassId, selectedMonthId),
         `\n\n===A4_PAGE_BREAK===\n\n`,

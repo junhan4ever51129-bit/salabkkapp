@@ -384,6 +384,39 @@ export function buildStandaloneHtmlDocument(
   table.a4-curriculum-table td:nth-child(7) {
     min-width: 58px;
   }
+  table.a4-semester-score-table {
+    width: 99.6%;
+    max-width: 99.6%;
+    table-layout: fixed;
+    font-size: 8.5pt;
+  }
+  table.a4-semester-score-table th,
+  table.a4-semester-score-table td {
+    padding: 3px 3px;
+    height: 22px;
+    vertical-align: middle;
+  }
+  table.a4-semester-score-table .sem-no-col {
+    width: 28px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  table.a4-semester-score-table .sem-name-col {
+    width: 145px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  table.a4-semester-score-table .sem-gender-col {
+    width: 26px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  table.a4-semester-score-table .sem-sub-col,
+  table.a4-semester-score-table .sem-cell {
+    text-align: center;
+    white-space: nowrap;
+  }
   .a4-official-signature {
     display: flex;
     justify-content: space-between;
@@ -446,7 +479,13 @@ export function downloadStandaloneHtmlFile(
   const link = document.createElement('a');
   const safeSection = section || 'all';
   link.href = url;
-  link.download = `ឯកសារបង្រៀនភាសាចិន_A4_${safeSection}_${selectedClassId}_${selectedMonthId}.html`;
+  if (section === 'semester1_scores') {
+    link.download = `បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី១_A4_${selectedClassId}.html`;
+  } else if (section === 'semester2_scores') {
+    link.download = `បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី២_A4_${selectedClassId}.html`;
+  } else {
+    link.download = `ឯកសារបង្រៀនភាសាចិន_A4_${safeSection}_${selectedClassId}_${selectedMonthId}.html`;
+  }
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -464,6 +503,7 @@ interface CopyBarProps {
   section: MarkdownDocSection;
   selectedClassId: string;
   selectedMonthId: string;
+  onlySelectedClass?: boolean;
   label?: string;
 }
 
@@ -472,6 +512,7 @@ export const MarkdownCopyBar: React.FC<CopyBarProps> = ({
   section,
   selectedClassId,
   selectedMonthId,
+  onlySelectedClass = false,
   label,
 }) => {
   const [copiedHtml, setCopiedHtml] = useState(false);
@@ -483,9 +524,10 @@ export const MarkdownCopyBar: React.FC<CopyBarProps> = ({
         state,
         section,
         selectedClassId,
-        selectedMonthId
+        selectedMonthId,
+        onlySelectedClass
       ),
-    [state, section, selectedClassId, selectedMonthId]
+    [state, section, selectedClassId, selectedMonthId, onlySelectedClass]
   );
 
   const cleanHtml = useMemo(() => markdownToCleanSemanticHtml(mdContent), [mdContent]);
@@ -506,7 +548,12 @@ export const MarkdownCopyBar: React.FC<CopyBarProps> = ({
   }, [label]);
 
   const handleDownloadHtml = () => {
-    downloadStandaloneHtmlFile(fullHtml, section, selectedClassId, selectedMonthId);
+    downloadStandaloneHtmlFile(
+      fullHtml,
+      section,
+      onlySelectedClass ? selectedClassId : 'ALL',
+      selectedMonthId
+    );
   };
 
   const handleCopyHtmlCode = async () => {
@@ -625,6 +672,14 @@ export const MarkdownDocumentView: React.FC<FullDocViewProps> = ({
       label: '២.០ តារាងពិន្ទុប្រចាំខែលម្អិត & សកម្មភាពក្នុងថ្នាក់ (每月成绩表：考试25+考勤5+课堂表现10+作业10 & 课堂表现✓/○/✗)',
     },
     { id: 'scores', label: '២. បញ្ជីស្រង់ពិន្ទុ & ស្តង់ដាទី១ (学期与月度成绩汇总表)' },
+    {
+      id: 'semester1_scores',
+      label: '២.០.១ បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី១ (ធ្នូ-មករា-កុម្ភៈ-មីនា-ឆមាសទី១)',
+    },
+    {
+      id: 'semester2_scores',
+      label: '២.០.២ បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី២ (ឧសភា-មិថុនា-កក្កដា-សីហា-ឆមាសទី២)',
+    },
     {
       id: 'student_stats',
       label: '២.១ សូចនាករស្តង់ដា & តារាងស្ថិតិសិស្ស (បំណិន & ចរិយាសម្បទា - រៀនខ្សោយ / ឈប់ច្រើន)',
@@ -859,7 +914,7 @@ export const MarkdownDocumentView: React.FC<FullDocViewProps> = ({
               </div>
             </div>
             <div
-              className="overflow-x-auto [&_.a4-sheet]:bg-white [&_.a4-sheet]:shadow-md [&_.a4-sheet]:border [&_.a4-sheet]:border-slate-300 [&_.a4-sheet]:mx-auto [&_.a4-sheet]:mb-6 [&_.a4-sheet]:p-6 sm:[&_.a4-sheet]:p-[12mm] [&_.a4-sheet]:w-full [&_.a4-sheet]:max-w-[210mm] [&_.a4-sheet]:min-h-[297mm] [&_.a4-sheet]:box-border [&_.a4-sheet]:overflow-hidden print:[&_.a4-sheet]:shadow-none print:[&_.a4-sheet]:border-none print:[&_.a4-sheet]:m-0 print:[&_.a4-sheet]:p-0 [&_.moul]:font-khmer-moul [&_.a4-official-header]:flex [&_.a4-official-header]:justify-between [&_.a4-official-header]:items-start [&_.a4-official-header]:mb-3 [&_.a4-official-header]:text-xs [&_.header-right]:text-center [&_.a4-title]:font-khmer-moul [&_.a4-title]:text-base [&_.a4-title]:text-center [&_.a4-title]:mt-2 [&_.a4-subtitle]:font-khmer-moul [&_.a4-subtitle]:text-sm [&_.a4-subtitle]:text-center [&_.a4-subtitle]:mb-3 [&_h3]:font-khmer-moul [&_h3]:text-xs [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h4]:font-bold [&_h4]:text-xs [&_h4]:mt-2 [&_h4]:mb-1 [&_.a4-meta-list]:list-none [&_.a4-meta-list]:pl-0 [&_.a4-meta-list]:mb-2 [&_.a4-meta-list]:text-xs [&_.a4-ordered-list]:list-decimal [&_.a4-ordered-list]:pl-5 [&_.a4-ordered-list]:text-xs [&_.a4-table]:w-[99.6%] [&_.a4-table]:max-w-[99.6%] [&_.a4-table]:mx-auto [&_.a4-table]:border-collapse [&_.a4-table]:my-2.5 [&_.a4-table]:text-xs [&_.a4-table]:break-words [&_.a4-nowrap-table]:text-[11px] [&_.a4-nowrap-table_td]:text-center [&_.a4-weekly-table_td:nth-child(1)]:whitespace-nowrap [&_.a4-weekly-table_td:nth-child(1)]:text-center [&_.a4-weekly-table_td:nth-child(1)]:align-middle [&_.a4-weekly-table_td:nth-child(2)]:whitespace-nowrap [&_.a4-weekly-table_td:nth-child(2)]:text-center [&_.a4-weekly-table_td:nth-child(2)]:align-middle [&_.a4-weekly-table_td:nth-child(3)]:whitespace-nowrap [&_.a4-weekly-table_td:nth-child(3)]:text-center [&_.a4-weekly-table_td:nth-child(3)]:align-middle [&_th]:border [&_th]:border-black [&_th]:bg-slate-50 [&_th]:p-1.5 [&_th]:text-center [&_th]:font-bold [&_td]:border [&_td]:border-black [&_td]:p-1.5 [&_td]:align-top [&_td]:break-words [&_.a4-official-signature]:flex [&_.a4-official-signature]:justify-between [&_.a4-official-signature]:items-start [&_.a4-official-signature]:mt-5 [&_.a4-official-signature]:text-xs [&_.sig-left]:text-center [&_.sig-left]:min-w-[44%] [&_.sig-right]:text-center [&_.sig-right]:min-w-[44%] [&_.sig-bold]:font-bold [&_.sig-space]:h-9"
+              className="overflow-x-auto [&_.a4-sheet]:bg-white [&_.a4-sheet]:shadow-md [&_.a4-sheet]:border [&_.a4-sheet]:border-slate-300 [&_.a4-sheet]:mx-auto [&_.a4-sheet]:mb-6 [&_.a4-sheet]:p-6 sm:[&_.a4-sheet]:p-[12mm] [&_.a4-sheet]:w-full [&_.a4-sheet]:max-w-[210mm] [&_.a4-sheet]:min-h-[297mm] [&_.a4-sheet]:box-border [&_.a4-sheet]:overflow-hidden print:[&_.a4-sheet]:shadow-none print:[&_.a4-sheet]:border-none print:[&_.a4-sheet]:m-0 print:[&_.a4-sheet]:p-0 [&_.moul]:font-khmer-moul [&_.a4-official-header]:flex [&_.a4-official-header]:justify-between [&_.a4-official-header]:items-start [&_.a4-official-header]:mb-3 [&_.a4-official-header]:text-xs [&_.header-right]:text-center [&_.a4-title]:font-khmer-moul [&_.a4-title]:text-base [&_.a4-title]:text-center [&_.a4-title]:mt-2 [&_.a4-subtitle]:font-khmer-moul [&_.a4-subtitle]:text-sm [&_.a4-subtitle]:text-center [&_.a4-subtitle]:mb-3 [&_h3]:font-khmer-moul [&_h3]:text-xs [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h4]:font-bold [&_h4]:text-xs [&_h4]:mt-2 [&_h4]:mb-1 [&_.a4-meta-list]:list-none [&_.a4-meta-list]:pl-0 [&_.a4-meta-list]:mb-2 [&_.a4-meta-list]:text-xs [&_.a4-ordered-list]:list-decimal [&_.a4-ordered-list]:pl-5 [&_.a4-ordered-list]:text-xs [&_.a4-table]:w-[99.6%] [&_.a4-table]:max-w-[99.6%] [&_.a4-table]:mx-auto [&_.a4-table]:border-collapse [&_.a4-table]:my-2.5 [&_.a4-table]:text-xs [&_.a4-table]:break-words [&_.a4-nowrap-table]:text-[11px] [&_.a4-nowrap-table_td]:text-center [&_.a4-semester-score-table]:table-fixed [&_.a4-semester-score-table]:text-[11px] [&_.a4-semester-score-table_th]:p-1 [&_.a4-semester-score-table_td]:p-1 [&_.a4-semester-score-table_td]:h-[22px] [&_.a4-semester-score-table_.sem-no-col]:w-[28px] [&_.a4-semester-score-table_.sem-no-col]:text-center [&_.a4-semester-score-table_.sem-name-col]:w-[145px] [&_.a4-semester-score-table_.sem-name-col]:whitespace-nowrap [&_.a4-semester-score-table_.sem-gender-col]:w-[26px] [&_.a4-semester-score-table_.sem-gender-col]:text-center [&_.a4-semester-score-table_.sem-cell]:text-center [&_.a4-weekly-table_td:nth-child(1)]:whitespace-nowrap [&_.a4-weekly-table_td:nth-child(1)]:text-center [&_.a4-weekly-table_td:nth-child(1)]:align-middle [&_.a4-weekly-table_td:nth-child(2)]:whitespace-nowrap [&_.a4-weekly-table_td:nth-child(2)]:text-center [&_.a4-weekly-table_td:nth-child(2)]:align-middle [&_.a4-weekly-table_td:nth-child(3)]:whitespace-nowrap [&_.a4-weekly-table_td:nth-child(3)]:text-center [&_.a4-weekly-table_td:nth-child(3)]:align-middle [&_th]:border [&_th]:border-black [&_th]:bg-slate-50 [&_th]:p-1.5 [&_th]:text-center [&_th]:font-bold [&_td]:border [&_td]:border-black [&_td]:p-1.5 [&_td]:align-top [&_td]:break-words [&_.a4-official-signature]:flex [&_.a4-official-signature]:justify-between [&_.a4-official-signature]:items-start [&_.a4-official-signature]:mt-5 [&_.a4-official-signature]:text-xs [&_.sig-left]:text-center [&_.sig-left]:min-w-[44%] [&_.sig-right]:text-center [&_.sig-right]:min-w-[44%] [&_.sig-bold]:font-bold [&_.sig-space]:h-9"
               dangerouslySetInnerHTML={{ __html: cleanHtml }}
             />
           </div>

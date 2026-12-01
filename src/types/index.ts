@@ -363,6 +363,16 @@ export type AllMonthlyHomeworkTrackers = Record<
   Record<string, Record<string, MonthlyHomeworkStudentEntry>>
 >;
 
+// classId -> 'sem1' | 'sem2' -> studentId -> monthId -> { score?: string; grade?: string }
+export interface ManualSemesterCellEntry {
+  score?: string;
+  grade?: string;
+}
+export type AllManualSemesterScoreSheets = Record<
+  string,
+  Partial<Record<'sem1' | 'sem2', Record<string, Record<string, ManualSemesterCellEntry>>>>
+>;
+
 export interface AppDatabaseState {
   version: string;
   updatedAt: string;
@@ -377,6 +387,7 @@ export interface AppDatabaseState {
   monthlyScoreBreakdowns?: AllMonthlyScoreBreakdowns;
   monthlyHomeworkConfigs?: AllMonthlyHomeworkConfigs;
   monthlyHomeworkTrackers?: AllMonthlyHomeworkTrackers;
+  manualSemesterScoreSheets?: AllManualSemesterScoreSheets;
   schoolInfo: SchoolInfo;
   classes: ClassGroup[];
   students: Student[];

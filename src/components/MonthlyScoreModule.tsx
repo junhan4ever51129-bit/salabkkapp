@@ -28,6 +28,7 @@ import {
   sortStudentsByKhmerName,
 } from '../utils/calculations';
 import { MarkdownCopyBar } from './MarkdownDocumentView';
+import { getSemesterScoreSheetColumns } from '../utils/markdownGenerator';
 import { MonthSelectorBar, formatMonthButtonLabel } from './MonthSelectorBar';
 import { SignatureDateEditor } from './SignatureDateEditor';
 import {
@@ -36,6 +37,7 @@ import {
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
+  Eraser,
   RefreshCw,
   Sparkles,
   Table2,
@@ -55,6 +57,8 @@ interface Props {
 type ScoreSubMode =
   | 'monthly_breakdown'
   | 'chinese_scores'
+  | 'semester1_scores'
+  | 'semester2_scores'
   | 'skill_attitude'
   | 'model_school_checklist'
   | 'annual_classroom_plan';
@@ -87,6 +91,7 @@ export const MonthlyScoreModule: React.FC<Props> = ({
   const [subMode, setSubMode] = useState<ScoreSubMode>('monthly_breakdown');
   const [semesterFilter, setSemesterFilter] = useState<SemesterFilter>('all');
   const [showAllClassesAnnualPlan, setShowAllClassesAnnualPlan] = useState<boolean>(true);
+  const [showAllClassesSemesterSheet, setShowAllClassesSemesterSheet] = useState<boolean>(false);
   const [organizedFeedback, setOrganizedFeedback] = useState<string>('');
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -210,6 +215,59 @@ export const MonthlyScoreModule: React.FC<Props> = ({
         },
       },
     }));
+  };
+
+  const handleManualSemesterCellChange = (
+    classId: string,
+    semKey: 'sem1' | 'sem2',
+    studentId: string,
+    colId: string,
+    field: 'score' | 'grade',
+    value: string
+  ) => {
+    onUpdateState((prev) => {
+      const prevClass = prev.manualSemesterScoreSheets?.[classId] || {};
+      const prevSem = prevClass[semKey] || {};
+      const prevStu = prevSem[studentId] || {};
+      const prevCol = prevStu[colId] || {};
+      const nextCol = {
+        ...prevCol,
+        [field]: value,
+      };
+      return {
+        ...prev,
+        manualSemesterScoreSheets: {
+          ...(prev.manualSemesterScoreSheets || {}),
+          [classId]: {
+            ...prevClass,
+            [semKey]: {
+              ...prevSem,
+              [studentId]: {
+                ...prevStu,
+                [colId]: nextCol,
+              },
+            },
+          },
+        },
+      };
+    });
+  };
+
+  const handleClearManualSemesterSheet = (
+    classId: string,
+    semKey: 'sem1' | 'sem2'
+  ) => {
+    onUpdateState((prev) => {
+      const prevClass = { ...(prev.manualSemesterScoreSheets?.[classId] || {}) };
+      delete prevClass[semKey];
+      return {
+        ...prev,
+        manualSemesterScoreSheets: {
+          ...(prev.manualSemesterScoreSheets || {}),
+          [classId]: prevClass,
+        },
+      };
+    });
   };
 
   const focusCell = (rIdx: number, cIdx: number) => {
@@ -900,11 +958,30 @@ export const MonthlyScoreModule: React.FC<Props> = ({
       ? 'monthly_breakdown'
       : subMode === 'chinese_scores'
       ? 'scores'
+      : subMode === 'semester1_scores'
+      ? 'semester1_scores'
+      : subMode === 'semester2_scores'
+      ? 'semester2_scores'
       : subMode === 'skill_attitude'
       ? 'student_stats'
       : subMode === 'model_school_checklist'
       ? 'teacher_checklist'
       : 'annual_classroom_plan';
+
+  const activeSemesterNumber: 1 | 2 =
+    subMode === 'semester2_scores' ? 2 : 1;
+  const activeSemesterKey: 'sem1' | 'sem2' =
+    activeSemesterNumber === 2 ? 'sem2' : 'sem1';
+  const semesterSheetColumns = useMemo(
+    () => getSemesterScoreSheetColumns(state, activeSemesterNumber),
+    [state, activeSemesterNumber]
+  );
+
+  const classesToRenderForSemesterSheet = showAllClassesSemesterSheet
+    ? state.classes
+    : activeClass
+    ? [activeClass]
+    : state.classes;
 
   const getGradeTextStyle = (g: GradeLetter | '-') => {
     switch (g) {
@@ -1001,10 +1078,99 @@ export const MonthlyScoreModule: React.FC<Props> = ({
               ៥. តារាងពិន្ទុឆមាសសរុប (学期总成绩表)
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setSubMode('semester1_scores')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              subMode === 'semester1_scores'
+                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs ring-2 ring-indigo-200'
+                : 'bg-sky-50/80 text-indigo-950 border border-sky-200/70 hover:bg-sky-100'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5" />
+            <span>
+              ៦. បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី១
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubMode('semester2_scores')}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              subMode === 'semester2_scores'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs ring-2 ring-emerald-200'
+                : 'bg-sky-50/80 text-indigo-950 border border-sky-200/70 hover:bg-sky-100'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5" />
+            <span>
+              ៧. បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី២
+            </span>
+          </button>
         </div>
 
         {/* Context Filter Bar */}
-        {subMode === 'chinese_scores' ? (
+        {subMode === 'semester1_scores' || subMode === 'semester2_scores' ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-indigo-900 font-bold">ការបង្ហាញ៖</span>
+              <button
+                type="button"
+                onClick={() => setShowAllClassesSemesterSheet(false)}
+                className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
+                  !showAllClassesSemesterSheet
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-2xs'
+                    : 'bg-sky-50 text-indigo-900 border border-sky-200 hover:bg-sky-100'
+                }`}
+              >
+                តែថ្នាក់ទី {activeClass?.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAllClassesSemesterSheet(true)}
+                className={`px-3 py-1 rounded-lg font-bold cursor-pointer ${
+                  showAllClassesSemesterSheet
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-2xs'
+                    : 'bg-sky-50 text-indigo-900 border border-sky-200 hover:bg-sky-100'
+                }`}
+              >
+                គ្រប់ថ្នាក់ទាំងអស់ ({state.classes.length} ថ្នាក់)
+              </button>
+
+              {activeClass &&
+                Object.keys(
+                  state.manualSemesterScoreSheets?.[activeClass.id]?.[
+                    activeSemesterKey
+                  ] || {}
+                ).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleClearManualSemesterSheet(
+                        activeClass.id,
+                        activeSemesterKey
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 font-semibold cursor-pointer"
+                  >
+                    <Eraser className="w-3.5 h-3.5" />
+                    <span>សម្អាតក្រឡាទទេ ({activeClass.name})</span>
+                  </button>
+                )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <MarkdownCopyBar
+                state={state}
+                section={activeCopySection}
+                selectedClassId={activeClass?.id || '8A'}
+                selectedMonthId={activeMonth?.id || 'nov'}
+                onlySelectedClass={!showAllClassesSemesterSheet}
+              />
+            </div>
+          </div>
+        ) : subMode === 'chinese_scores' ? (
           <div className="space-y-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -1207,7 +1373,7 @@ export const MonthlyScoreModule: React.FC<Props> = ({
 
                 <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
                   <span className="font-semibold text-slate-700">ចំនួនដង/ខែ៖</span>
-                  {[2, 3, 4, 5].map((cnt) => (
+                  {[0, 1, 2, 3, 4, 5, 6].map((cnt) => (
                     <button
                       key={cnt}
                       type="button"
@@ -1227,7 +1393,9 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                               ...c.sessionDates,
                             },
                             scoringEndDate:
-                              c.sessionDates[cnt] || auto.scoringEndDate,
+                              cnt > 0
+                                ? c.sessionDates[cnt] || auto.scoringEndDate
+                                : c.scoringEndDate || auto.scoringEndDate,
                           };
                         })
                       }
@@ -1345,34 +1513,60 @@ export const MonthlyScoreModule: React.FC<Props> = ({
               <table className="w-full text-xs border-collapse border border-black a4-singleline-table whitespace-nowrap">
                 <thead>
                   <tr className="bg-slate-50 text-black font-bold">
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap"
+                    >
                       ល.រ
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-2 text-center border border-black whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-2 text-center border border-black whitespace-nowrap"
+                    >
                       ឈ្មោះ
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap"
+                    >
                       ភេទ
                     </th>
+                    {monthlyBreakdownConfig.sessionCount > 0 && (
+                      <th
+                        colSpan={monthlyBreakdownConfig.sessionCount}
+                        className="py-1 px-2 text-center border border-black bg-indigo-50/60 whitespace-nowrap"
+                      >
+                        សកម្មភាពក្នុងថ្នាក់រៀន
+                      </th>
+                    )}
                     <th
-                      colSpan={monthlyBreakdownConfig.sessionCount}
-                      className="py-1 px-2 text-center border border-black bg-indigo-50/60 whitespace-nowrap"
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black bg-emerald-50/50 whitespace-nowrap"
                     >
-                      សកម្មភាពក្នុងថ្នាក់រៀន
-                    </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black bg-emerald-50/50 whitespace-nowrap">
                       សកម្មភាព ({monthlyBreakdownConfig.performanceMax})
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black bg-sky-50/50 whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black bg-sky-50/50 whitespace-nowrap"
+                    >
                       វត្តមាន ({monthlyBreakdownConfig.attendanceMax})
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black bg-amber-50/50 whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black bg-amber-50/50 whitespace-nowrap"
+                    >
                       កិច្ចការផ្ទះ ({monthlyBreakdownConfig.homeworkMax})
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black bg-purple-50/50 whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black bg-purple-50/50 whitespace-nowrap"
+                    >
                       ប្រឡង ({monthlyBreakdownConfig.examMax})
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black bg-slate-100 whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black bg-slate-100 whitespace-nowrap"
+                    >
                       ពិន្ទុសរុប (
                       {monthlyBreakdownConfig.examMax +
                         monthlyBreakdownConfig.attendanceMax +
@@ -1380,18 +1574,25 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                         monthlyBreakdownConfig.homeworkMax}
                       )
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap"
+                    >
                       ចំ.ថ្នាក់
                     </th>
-                    <th rowSpan={2} className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap">
+                    <th
+                      rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
+                      className="py-1.5 px-1.5 text-center border border-black whitespace-nowrap"
+                    >
                       និទ្ទេស
                     </th>
                   </tr>
-                  <tr className="bg-slate-50 text-black font-bold">
-                    {Array.from(
-                      { length: monthlyBreakdownConfig.sessionCount },
-                      (_, i) => i + 1
-                    ).map((sIdx) => {
+                  {monthlyBreakdownConfig.sessionCount > 0 && (
+                    <tr className="bg-slate-50 text-black font-bold">
+                      {Array.from(
+                        { length: monthlyBreakdownConfig.sessionCount },
+                        (_, i) => i + 1
+                      ).map((sIdx) => {
                       const sIso = monthlyBreakdownConfig.sessionDates[sIdx] || '';
                       const shortDateLabel = sIso
                         ? isoToDdMmYyyy(sIso).slice(0, 5)
@@ -1456,7 +1657,8 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                         </th>
                       );
                     })}
-                  </tr>
+                    </tr>
+                  )}
                 </thead>
                 <tbody>
                   {monthlyBreakdownRows.map((row, idx) => (
@@ -2655,6 +2857,190 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                     onUpdateState={onUpdateState}
                     showPrincipalLeft={true}
                     sheetKey={`annual_classroom_plan_${cls.id}`}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* MODE 5 & 6: BLANK SEMESTER 1 & SEMESTER 2 SCORE SHEETS (បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី១ & ឆមាសទី២) */}
+      {(subMode === 'semester1_scores' || subMode === 'semester2_scores') && (
+        <div className="space-y-6">
+          <div className="bg-sky-50/80 border border-sky-200 rounded-lg px-3.5 py-2 text-xs text-indigo-950 no-print">
+            <strong>កំណត់សម្គាល់៖</strong> ឈ្មោះសិស្សត្រូវបានទាញយកស្វ័យប្រវត្តិ។ ក្រឡា <strong>ពិន្ទុ</strong> និង <strong>និទ្ទេស</strong> ត្រូវបានរក្សាចន្លោះទទេស្អាតគ្មានសញ្ញាអ្វីផ្សេងនៅខាងក្នុង សម្រាប់លោកគ្រូអ្នកគ្រូបំពេញដោយខ្លួនឯង ឬចុចប៊ូតុង <strong>«ទាញយក A4 HTML (.html)»</strong> ខាងលើ។
+          </div>
+
+          {classesToRenderForSemesterSheet.map((cls) => {
+            const rosterStudents = sortStudentsByKhmerName(
+              state.students.filter((s) => s.classId === cls.id)
+            );
+            const rosterFemale = rosterStudents.filter((s) => s.gender === 'F').length;
+            const manualClassData =
+              state.manualSemesterScoreSheets?.[cls.id]?.[activeSemesterKey] || {};
+
+            return (
+              <div
+                key={cls.id}
+                className="bg-white border border-slate-300 rounded-lg p-6 print-container space-y-4 font-khmer-battambang text-black shadow-xs"
+              >
+                {/* Official Header */}
+                <div className="flex justify-between items-start text-xs leading-relaxed">
+                  <div className="text-left space-y-0.5">
+                    <div className="font-khmer-moul">{state.schoolInfo.departmentKh}</div>
+                    <div>{state.schoolInfo.officeKh}</div>
+                    <div className="font-khmer-moul">{state.schoolInfo.schoolNameKh}</div>
+                  </div>
+                  <div className="text-center space-y-0.5">
+                    <div className="font-khmer-moul">ព្រះរាជាណាចក្រកម្ពុជា</div>
+                    <div className="font-khmer-moul">ជាតិ សាសនា ព្រះមហាក្សត្រ</div>
+                    <div className="tracking-widest">~~~•~~~</div>
+                  </div>
+                </div>
+
+                {/* Title & Subtitle */}
+                <div className="text-center space-y-1">
+                  <h2 className="font-khmer-moul text-sm sm:text-base">
+                    {activeSemesterNumber === 1
+                      ? 'បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី១'
+                      : 'បញ្ជីស្រង់ពិន្ទុសិស្សឆមាសទី២'}
+                  </h2>
+                  <div className="font-khmer-moul text-xs sm:text-sm">
+                    ថ្នាក់ទី {cls.name} · ឆ្នាំសិក្សា{' '}
+                    {formatNumeral(activeAcademicYear, state.useKhmerNumerals)}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                  <div>
+                    មុខវិជ្ជា ៖ {state.schoolInfo.subjectNameKh} · គ្រូមុខវិជ្ជា ៖{' '}
+                    {state.schoolInfo.teacherName}
+                  </div>
+                  <div>
+                    សិស្សសរុប ៖{' '}
+                    {formatNumeral(rosterStudents.length, state.useKhmerNumerals)} នាក់ (ស្រី{' '}
+                    {formatNumeral(rosterFemale, state.useKhmerNumerals)} នាក់)
+                  </div>
+                </div>
+
+                {/* Clean 2-level Table: Period -> ពិន្ទុ | និទ្ទេស */}
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse border border-black text-xs table-fixed">
+                    <thead>
+                      <tr className="bg-slate-50 font-bold text-black">
+                        <th
+                          rowSpan={2}
+                          className="border border-black py-1.5 px-1 text-center w-8"
+                        >
+                          ល.រ
+                        </th>
+                        <th
+                          rowSpan={2}
+                          className="border border-black py-1.5 px-2 text-center w-44"
+                        >
+                          គោត្តនាម និងនាម
+                        </th>
+                        <th
+                          rowSpan={2}
+                          className="border border-black py-1.5 px-1 text-center w-8"
+                        >
+                          ភេទ
+                        </th>
+                        {semesterSheetColumns.map((col) => (
+                          <th
+                            key={col.id}
+                            colSpan={2}
+                            className="border border-black py-1 px-1 text-center"
+                          >
+                            {col.labelKh}
+                          </th>
+                        ))}
+                      </tr>
+                      <tr className="bg-slate-50 font-bold text-black">
+                        {semesterSheetColumns.map((col) => (
+                          <React.Fragment key={col.id}>
+                            <th className="border border-black py-1 px-1 text-center text-[11px]">
+                              ពិន្ទុ
+                            </th>
+                            <th className="border border-black py-1 px-1 text-center text-[11px]">
+                              និទ្ទេស
+                            </th>
+                          </React.Fragment>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rosterStudents.map((stu, idx) => {
+                        const stuManual = manualClassData[stu.id] || {};
+                        return (
+                          <tr key={stu.id} className="hover:bg-slate-50/70">
+                            <td className="border border-black py-1 px-1 text-center font-mono">
+                              {formatNumeral(idx + 1, state.useKhmerNumerals)}
+                            </td>
+                            <td className="border border-black py-1 px-2 font-medium truncate">
+                              {stu.name}
+                            </td>
+                            <td className="border border-black py-1 px-1 text-center">
+                              {stu.gender === 'F' ? 'ស' : 'ប'}
+                            </td>
+                            {semesterSheetColumns.map((col) => {
+                              const entry = stuManual[col.id];
+                              return (
+                                <React.Fragment key={col.id}>
+                                  <td className="border border-black p-0 h-7">
+                                    <input
+                                      type="text"
+                                      value={entry?.score || ''}
+                                      placeholder=""
+                                      onChange={(e) =>
+                                        handleManualSemesterCellChange(
+                                          cls.id,
+                                          activeSemesterKey,
+                                          stu.id,
+                                          col.id,
+                                          'score',
+                                          e.target.value
+                                        )
+                                      }
+                                      className="w-full h-7 px-1 text-center font-mono text-xs bg-transparent focus:outline-none focus:bg-indigo-50/40"
+                                    />
+                                  </td>
+                                  <td className="border border-black p-0 h-7">
+                                    <input
+                                      type="text"
+                                      value={entry?.grade || ''}
+                                      placeholder=""
+                                      onChange={(e) =>
+                                        handleManualSemesterCellChange(
+                                          cls.id,
+                                          activeSemesterKey,
+                                          stu.id,
+                                          col.id,
+                                          'grade',
+                                          e.target.value
+                                        )
+                                      }
+                                      className="w-full h-7 px-1 text-center font-mono text-xs bg-transparent focus:outline-none focus:bg-indigo-50/40"
+                                    />
+                                  </td>
+                                </React.Fragment>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Signature Footer */}
+                <div className="pt-2 text-xs">
+                  <SignatureDateEditor
+                    state={state}
+                    onUpdateState={onUpdateState}
+                    showPrincipalLeft={true}
+                    sheetKey={`semester${activeSemesterNumber}_scores_${cls.id}`}
                   />
                 </div>
               </div>

@@ -464,7 +464,7 @@ export function resolveStudentStandardEvaluation(
   const clsObj = state.classes.find((c) => c.id === classId);
   const monthCfg = state.months.find((m) => m.id === monthId);
   const scoreCfg = state.monthlyScoreConfigs?.[classId]?.[monthId];
-  const sessionCount = scoreCfg?.sessionCount || 4;
+  const sessionCount = scoreCfg?.sessionCount ?? 4;
   const maxScore = scoreCfg
     ? scoreCfg.examMax +
       scoreCfg.attendanceMax +
@@ -498,12 +498,13 @@ export function resolveStudentStandardEvaluation(
     recordedSessions = sessionCount;
   }
 
-  // If a month has 4 classes and student only attended 1 or 2 times (or 0 times, i.e. absentSessions >= 2), mark '✓'
+  // If a month has classes and student only attended <= half, mark '✓'; when sessionCount === 0, only mark if never present
   const isFrequentAbsence =
     !isDropped &&
     (isNeverPresent ||
-      absentSessions >= Math.ceil(sessionCount / 2) ||
-      (recordedSessions >= 3 && presentSessions <= 2));
+      (sessionCount > 0 &&
+        (absentSessions >= Math.ceil(sessionCount / 2) ||
+          (recordedSessions >= 3 && presentSessions <= 2))));
   const autoAbsentCount = isFrequentAbsence ? '✓' : '';
   const effectiveAbsentCount = overrides.absentCount
     ? saved?.absentCount === '3' || saved?.absentCount === '4'
@@ -548,7 +549,7 @@ export function resolveStudentStandardEvaluation(
         break;
       }
     }
-    if (matchedSessionIdx === null && !Number.isNaN(dayNum) && dayNum >= 1) {
+    if (matchedSessionIdx === null && sessionCount > 0 && !Number.isNaN(dayNum) && dayNum >= 1) {
       matchedSessionIdx = Math.min(
         sessionCount,
         Math.max(1, Math.ceil(dayNum / 7))
@@ -562,7 +563,7 @@ export function resolveStudentStandardEvaluation(
     }
 
     // If that specific session wasn't marked U/E, check if student attended class in this month
-    return presentSessions > 0 || absentSessions < sessionCount;
+    return sessionCount === 0 ? true : presentSessions > 0 || absentSessions < sessionCount;
   };
 
   let receivedHwCount = 0;
@@ -2068,6 +2069,17 @@ export function resolveStudentMonthlyBreakdown(
   if (isDroppedOrNeverPresent) {
     computedHomeworkScore = 0;
     hasHwTracker = true;
+  } else if (
+    hwSheetCfg &&
+    hwSheetCfg.sessionCount === 0 &&
+    state.monthlyHomeworkConfigs?.[classId]?.[monthId]?.sessionCount === 0
+  ) {
+    hasHwTracker = true;
+    computedHomeworkScore =
+      hwTrackerEntry?.scoreOverride !== undefined &&
+      hwTrackerEntry?.scoreOverride !== null
+        ? hwTrackerEntry.scoreOverride
+        : 0;
   } else if (hwTrackerEntry && hwSheetCfg && hwSheetCfg.sessionCount > 0) {
     hasHwTracker = true;
     if (hwTrackerEntry.scoreOverride !== undefined && hwTrackerEntry.scoreOverride !== null) {

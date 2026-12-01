@@ -33,6 +33,7 @@ import {
   cleanClassDisplayCode,
   ddMmYyyyToIso,
   formatNumeral as formatNum,
+  generateAutoSessionDatesForMonth,
   getResolvedMonthlyHomeworkConfig,
   sortStudentsByKhmerName,
   syncWeeklyLogsFromDailyHomework,
@@ -195,15 +196,107 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
   const computeHwScore = (
     subs: Record<number, boolean>,
     override: number | null | undefined,
-    isDropped: boolean
+    isDropped: boolean,
+    sessCount = monthlyConfig.sessionCount
   ) => {
     if (isDropped) return 0;
     if (override !== null && override !== undefined) return override;
+    if (sessCount <= 0) return 0;
     let count = 0;
-    for (let s = 1; s <= monthlyConfig.sessionCount; s++) {
+    for (let s = 1; s <= sessCount; s++) {
       if (subs[s]) count++;
     }
-    return Number(((count / monthlyConfig.sessionCount) * maxScore).toFixed(1));
+    return Number(((count / sessCount) * maxScore).toFixed(1));
+  };
+
+  const handleChangeHomeworkSessionCount = (cnt: number) => {
+    if (!currentClass) return;
+    onUpdateState((prev) => {
+      const currentResolved = getResolvedMonthlyHomeworkConfig(
+        prev,
+        currentClass.id,
+        selectedMonthId
+      );
+      const autoDates = generateAutoSessionDatesForMonth(
+        currentClass,
+        selectedMonth,
+        cnt,
+        activeAcademicYear
+      );
+      const updatedCfg: MonthlyHomeworkSheetConfig = {
+        ...currentResolved,
+        sessionCount: cnt,
+        sessionDates: {
+          ...autoDates.sessionDates,
+          ...currentResolved.sessionDates,
+        },
+      };
+
+      const trackers = { ...(prev.monthlyHomeworkTrackers || {}) };
+      const classTrackers = { ...(trackers[currentClass.id] || {}) };
+      const monthTrackers = { ...(classTrackers[selectedMonthId] || {}) };
+
+      const currentBreakdowns = prev.monthlyScoreBreakdowns || {};
+      const classBreakdowns = { ...(currentBreakdowns[currentClass.id] || {}) };
+      const monthBreakdowns = { ...(classBreakdowns[selectedMonthId] || {}) };
+
+      classStudents.forEach((stu) => {
+        const isDropped = Boolean(
+          stu.status === 'dropped' || (stu.note || '').includes('មិនដែលមករៀន')
+        );
+        const existing =
+          monthTrackers[stu.id] ||
+          resolvedDefaultStudentEntries[stu.id] || {
+            submissions: {},
+            scoreOverride: null,
+            note: '',
+          };
+        const subs = { ...existing.submissions };
+        for (let s = 1; s <= cnt; s++) {
+          if (subs[s] === undefined) {
+            subs[s] = !isDropped;
+          }
+        }
+        monthTrackers[stu.id] = {
+          ...existing,
+          submissions: subs,
+        };
+        const newHwScore = computeHwScore(
+          subs,
+          existing.scoreOverride,
+          isDropped,
+          cnt
+        );
+        const prevBreakdown = monthBreakdowns[stu.id] || {
+          performanceMarks: {},
+          examScore: null,
+        };
+        monthBreakdowns[stu.id] = {
+          ...prevBreakdown,
+          homeworkScoreOverride: newHwScore,
+        };
+      });
+
+      classTrackers[selectedMonthId] = monthTrackers;
+      trackers[currentClass.id] = classTrackers;
+      classBreakdowns[selectedMonthId] = monthBreakdowns;
+
+      return {
+        ...prev,
+        monthlyHomeworkConfigs: {
+          ...(prev.monthlyHomeworkConfigs || {}),
+          [currentClass.id]: {
+            ...(prev.monthlyHomeworkConfigs?.[currentClass.id] || {}),
+            [selectedMonthId]: updatedCfg,
+          },
+        },
+        monthlyHomeworkTrackers: trackers,
+        monthlyScoreBreakdowns: {
+          ...currentBreakdowns,
+          [currentClass.id]: classBreakdowns,
+        },
+      };
+    });
   };
 
   const handleBatchSetSession = (sessionIdx: number, isSubmitted: boolean) => {
@@ -485,9 +578,10 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
         for (let s = 1; s <= sessCount; s++) {
           if (entry?.submissions?.[s]) subCount++;
         }
-        const autoScore = Number(
-          ((subCount / sessCount) * maxScore).toFixed(1)
-        );
+        const autoScore =
+          sessCount > 0
+            ? Number(((subCount / sessCount) * maxScore).toFixed(1))
+            : 0;
         const score = isDropped ? 0 : entry?.scoreOverride ?? autoScore;
 
         const existingEntry = monthBreakdowns[stu.id] || {
@@ -538,9 +632,10 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
     totalAllSubmissions += subCount;
     const isDropped =
       stu.status === 'dropped' || (stu.note || '').includes('មិនដែលមករៀន');
-    const autoScore = isDropped
-      ? 0
-      : Number(((subCount / monthlyConfig.sessionCount) * maxScore).toFixed(1));
+    const autoScore =
+      isDropped || monthlyConfig.sessionCount <= 0
+        ? 0
+        : Number(((subCount / monthlyConfig.sessionCount) * maxScore).toFixed(1));
     const score =
       e?.scoreOverride !== undefined && e?.scoreOverride !== null
         ? e.scoreOverride
@@ -617,34 +712,26 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
       <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 no-print">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            {/* Session Count: 4 or 5 */}
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+            {/* Session Count: 0 to 6 */}
+            <div className="flex flex-wrap items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
               <span className="text-xs font-bold text-slate-700">
                 ចំនួនលើកកិច្ចការក្នុងខែ (月作业次数):
               </span>
-              <div className="inline-flex rounded-lg border border-slate-300 p-0.5 bg-white">
-                <button
-                  type="button"
-                  onClick={() => updateMonthlyConfig((c) => ({ ...c, sessionCount: 4 }))}
-                  className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors ${
-                    monthlyConfig.sessionCount === 4
-                      ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  ៤ លើក (4次)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateMonthlyConfig((c) => ({ ...c, sessionCount: 5 }))}
-                  className={`px-2.5 py-1 rounded text-xs font-bold cursor-pointer transition-colors ${
-                    monthlyConfig.sessionCount === 5
-                      ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  ៥ លើក (5次)
-                </button>
+              <div className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5 bg-white gap-0.5">
+                {[0, 1, 2, 3, 4, 5, 6].map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => handleChangeHomeworkSessionCount(cnt)}
+                    className={`px-2 py-1 rounded text-xs font-bold cursor-pointer transition-colors ${
+                      monthlyConfig.sessionCount === cnt
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {formatNum(cnt, state.useKhmerNumerals)}លើក ({cnt}次)
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -770,90 +857,121 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
           <table className="w-full text-xs border-collapse border border-black a4-singleline-table whitespace-nowrap">
             <thead>
               <tr className="bg-slate-50 text-black font-bold">
-                <th rowSpan={2} className="py-2 px-1.5 text-center border border-black w-10 whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-1.5 text-center border border-black w-10 whitespace-nowrap"
+                >
                   ល.រ
                 </th>
-                <th rowSpan={2} className="py-2 px-2 text-center border border-black w-20 whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-2 text-center border border-black w-20 whitespace-nowrap"
+                >
                   អត្តលេខ
                 </th>
-                <th rowSpan={2} className="py-2 px-3 text-left border border-black whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-3 text-left border border-black whitespace-nowrap"
+                >
                   គោត្តនាម-នាម
                 </th>
-                <th rowSpan={2} className="py-2 px-3 text-left border border-black whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-3 text-left border border-black whitespace-nowrap"
+                >
                   ឈ្មោះចិន (姓名)
                 </th>
-                <th rowSpan={2} className="py-2 px-1.5 text-center border border-black w-12 whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-1.5 text-center border border-black w-12 whitespace-nowrap"
+                >
                   ភេទ
                 </th>
+                {monthlyConfig.sessionCount > 0 && (
+                  <th
+                    colSpan={monthlyConfig.sessionCount}
+                    className="py-1.5 px-2 text-center border border-black bg-amber-50/60 whitespace-nowrap"
+                  >
+                    កិច្ចការផ្ទះប្រចាំខែ (月度课后作业 · {monthlyConfig.sessionCount} លើក)
+                  </th>
+                )}
                 <th
-                  colSpan={monthlyConfig.sessionCount}
-                  className="py-1.5 px-2 text-center border border-black bg-amber-50/60 whitespace-nowrap"
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-2 text-center border border-black bg-emerald-50/50 w-24 whitespace-nowrap"
                 >
-                  កិច្ចការផ្ទះប្រចាំខែ (月度课后作业 · {monthlyConfig.sessionCount} លើក)
-                </th>
-                <th rowSpan={2} className="py-2 px-2 text-center border border-black bg-emerald-50/50 w-24 whitespace-nowrap">
                   បានប្រគល់ ({monthlyConfig.sessionCount})
                 </th>
-                <th rowSpan={2} className="py-2 px-2 text-center border border-black bg-sky-50/50 w-20 whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-2 text-center border border-black bg-sky-50/50 w-20 whitespace-nowrap"
+                >
                   អត្រា %
                 </th>
-                <th rowSpan={2} className="py-2 px-2 text-center border border-black bg-indigo-50/60 w-24 whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-2 text-center border border-black bg-indigo-50/60 w-24 whitespace-nowrap"
+                >
                   ពិន្ទុ ({maxScore})
                 </th>
-                <th rowSpan={2} className="py-2 px-2 text-left border border-black whitespace-nowrap">
+                <th
+                  rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
+                  className="py-2 px-2 text-left border border-black whitespace-nowrap"
+                >
                   ផ្សេងៗ / កំណត់សម្គាល់
                 </th>
               </tr>
-              <tr className="bg-slate-50 text-black font-bold">
-                {Array.from({ length: monthlyConfig.sessionCount }, (_, i) => i + 1).map((sIdx) => {
-                  const sIso = monthlyConfig.sessionDates[sIdx] || '';
-                  const shortDateLabel = sIso
-                    ? isoToDdMmYyyy(sIso).slice(0, 5)
-                    : `${String((sIdx - 1) * 7 + 2).padStart(2, '0')}/11`;
-                  return (
-                    <th key={sIdx} className="py-1 px-1.5 text-center border border-black whitespace-nowrap bg-amber-50/20">
-                      <div className="flex items-center justify-center gap-1">
-                        <span className="font-mono text-[11px] font-bold text-slate-900">
-                          {shortDateLabel}
-                        </span>
-                        <input
-                          type="date"
-                          value={sIso}
-                          onChange={(e) =>
-                            updateMonthlyConfig((c) => ({
-                              ...c,
-                              sessionDates: {
-                                ...c.sessionDates,
-                                [sIdx]: e.target.value,
-                              },
-                            }))
-                          }
-                          title="ចុចជ្រើសរើសកាលបរិច្ឆេទ (点击选择日期)"
-                          className="w-5 h-5 p-0 text-[10px] border border-slate-300 rounded bg-white cursor-pointer no-print opacity-75 hover:opacity-100"
-                        />
-                      </div>
-                      <div className="flex items-center justify-center gap-1 mt-1 no-print">
-                        <button
-                          type="button"
-                          onClick={() => handleBatchSetSession(sIdx, true)}
-                          title="ដាក់ ✓ បានប្រគល់ទាំងអស់ក្នុងជួរឈរនេះ (全部已交)"
-                          className="px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
-                        >
-                          全✓
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleBatchSetSession(sIdx, false)}
-                          title="ដាក់ ✗ មិនទាន់ប្រគល់ទាំងអស់ក្នុងជួរឈរនេះ (全部未交)"
-                          className="px-1.5 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
-                        >
-                          全✗
-                        </button>
-                      </div>
-                    </th>
-                  );
-                })}
-              </tr>
+              {monthlyConfig.sessionCount > 0 && (
+                <tr className="bg-slate-50 text-black font-bold">
+                  {Array.from({ length: monthlyConfig.sessionCount }, (_, i) => i + 1).map((sIdx) => {
+                    const sIso = monthlyConfig.sessionDates[sIdx] || '';
+                    const shortDateLabel = sIso
+                      ? isoToDdMmYyyy(sIso).slice(0, 5)
+                      : `${String((sIdx - 1) * 7 + 2).padStart(2, '0')}/11`;
+                    return (
+                      <th key={sIdx} className="py-1 px-1.5 text-center border border-black whitespace-nowrap bg-amber-50/20">
+                        <div className="flex items-center justify-center gap-1">
+                          <span className="font-mono text-[11px] font-bold text-slate-900">
+                            {shortDateLabel}
+                          </span>
+                          <input
+                            type="date"
+                            value={sIso}
+                            onChange={(e) =>
+                              updateMonthlyConfig((c) => ({
+                                ...c,
+                                sessionDates: {
+                                  ...c.sessionDates,
+                                  [sIdx]: e.target.value,
+                                },
+                              }))
+                            }
+                            title="ចុចជ្រើសរើសកាលបរិច្ឆេទ (点击选择日期)"
+                            className="w-5 h-5 p-0 text-[10px] border border-slate-300 rounded bg-white cursor-pointer no-print opacity-75 hover:opacity-100"
+                          />
+                        </div>
+                        <div className="flex items-center justify-center gap-1 mt-1 no-print">
+                          <button
+                            type="button"
+                            onClick={() => handleBatchSetSession(sIdx, true)}
+                            title="ដាក់ ✓ បានប្រគល់ទាំងអស់ក្នុងជួរឈរនេះ (全部已交)"
+                            className="px-1.5 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                          >
+                            全✓
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleBatchSetSession(sIdx, false)}
+                            title="ដាក់ ✗ មិនទាន់ប្រគល់ទាំងអស់ក្នុងជួរឈរនេះ (全部未交)"
+                            className="px-1.5 py-0.5 rounded bg-rose-100 hover:bg-rose-200 text-rose-800 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs"
+                          >
+                            全✗
+                          </button>
+                        </div>
+                      </th>
+                    );
+                  })}
+                </tr>
+              )}
             </thead>
             <tbody>
               {classStudents.map((stu, idx) => {
@@ -866,10 +984,14 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
                   if (subs[s]) subCount++;
                 }
                 const isDropped = stu.status === 'dropped' || (stu.note || '').includes('មិនដែលមករៀន');
-                const ratePct = isDropped ? 0 : Math.round((subCount / monthlyConfig.sessionCount) * 100);
-                const autoScore = isDropped
-                  ? 0
-                  : Number(((subCount / monthlyConfig.sessionCount) * maxScore).toFixed(1));
+                const ratePct =
+                  isDropped || monthlyConfig.sessionCount <= 0
+                    ? 0
+                    : Math.round((subCount / monthlyConfig.sessionCount) * 100);
+                const autoScore =
+                  isDropped || monthlyConfig.sessionCount <= 0
+                    ? 0
+                    : Number(((subCount / monthlyConfig.sessionCount) * maxScore).toFixed(1));
                 const displayScore =
                   entry?.scoreOverride !== undefined && entry?.scoreOverride !== null
                     ? entry.scoreOverride
