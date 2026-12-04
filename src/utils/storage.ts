@@ -13,6 +13,8 @@ import {
   calculateClassChineseResults,
   cleanClassDisplayCode,
   convertIsoDateToKhmerSignature,
+  getClassMaxScore,
+  isExamOnlyScoringMonth,
   parseSignatureGregorianToIso,
   sortAllStudentsInDatabase,
   sortStudentsByKhmerName,
@@ -1034,6 +1036,66 @@ export function mergeWithValidDefaultScores(
     healedWeeklyLogMeta = defaults.weeklyLogMeta;
   }
 
+  const healedMonthlyScoreConfigs: NonNullable<AppDatabaseState['monthlyScoreConfigs']> = {
+    ...(loaded.monthlyScoreConfigs || {}),
+  };
+  for (const cls of finalClasses) {
+    const classCfgs = healedMonthlyScoreConfigs[cls.id];
+    if (!classCfgs) continue;
+    const is50Scale = getClassMaxScore(cls) === 50;
+    const updatedClassCfgs = { ...classCfgs };
+    for (const [mId, cfg] of Object.entries(updatedClassCfgs)) {
+      if (!cfg || !isExamOnlyScoringMonth(mId)) continue;
+      const isLegacyWeighted =
+        (cfg.examMax === 25 &&
+          cfg.attendanceMax === 5 &&
+          cfg.performanceMax === 10 &&
+          cfg.homeworkMax === 10) ||
+        (cfg.examMax === 50 &&
+          cfg.attendanceMax === 10 &&
+          cfg.performanceMax === 20 &&
+          cfg.homeworkMax === 20) ||
+        (!is50Scale &&
+          cfg.examMax === 50 &&
+          cfg.attendanceMax === 0 &&
+          cfg.performanceMax === 0 &&
+          cfg.homeworkMax === 0);
+      if (isLegacyWeighted) {
+        updatedClassCfgs[mId] = {
+          ...cfg,
+          examMax: is50Scale ? 50 : 100,
+          attendanceMax: 0,
+          performanceMax: 0,
+          homeworkMax: 0,
+        };
+      }
+    }
+    healedMonthlyScoreConfigs[cls.id] = updatedClassCfgs;
+  }
+
+  const baseHomeworkConfigs =
+    loaded.monthlyHomeworkConfigs || defaults.monthlyHomeworkConfigs || {};
+  const healedMonthlyHomeworkConfigs: NonNullable<
+    AppDatabaseState['monthlyHomeworkConfigs']
+  > = { ...baseHomeworkConfigs };
+  for (const [cid, classHwMap] of Object.entries(healedMonthlyHomeworkConfigs)) {
+    if (!classHwMap) continue;
+    const updatedHwMap = { ...classHwMap };
+    for (const [mId, hwCfg] of Object.entries(updatedHwMap)) {
+      if (
+        hwCfg &&
+        isExamOnlyScoringMonth(mId) &&
+        (hwCfg.maxScore === 10 || hwCfg.maxScore === 20)
+      ) {
+        updatedHwMap[mId] = {
+          ...hwCfg,
+          maxScore: 0,
+        };
+      }
+    }
+    healedMonthlyHomeworkConfigs[cid] = updatedHwMap;
+  }
+
   return {
     ...defaults,
     ...loaded,
@@ -1050,7 +1112,8 @@ export function mergeWithValidDefaultScores(
     signatureDate: healedSignatureDate,
     sheetSignatureDates: loaded.sheetSignatureDates || defaults.sheetSignatureDates || {},
     annualClassroomPlans: healedPlans,
-    monthlyHomeworkConfigs: loaded.monthlyHomeworkConfigs || defaults.monthlyHomeworkConfigs || {},
+    monthlyScoreConfigs: healedMonthlyScoreConfigs,
+    monthlyHomeworkConfigs: healedMonthlyHomeworkConfigs,
     monthlyHomeworkTrackers: loaded.monthlyHomeworkTrackers || defaults.monthlyHomeworkTrackers || {},
     performanceAgreementMeta:
       loaded.performanceAgreementMeta || defaults.performanceAgreementMeta,

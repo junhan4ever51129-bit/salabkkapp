@@ -22,6 +22,7 @@ import {
   getClassMaxScore,
   getResolvedAnnualClassroomPlan,
   getResolvedMonthlyScoreConfig,
+  isExamOnlyScoringMonth,
   isoToDdMmYyyy,
   resolveStudentMonthlyBreakdown,
   resolveStudentStandardEvaluation,
@@ -670,6 +671,12 @@ export const MonthlyScoreModule: React.FC<Props> = ({
     [state, activeClass?.id, activeMonth?.id, classStudents]
   );
 
+  const isExamOnlyMonthlyMode =
+    isExamOnlyScoringMonth(activeMonth?.id || '') ||
+    (monthlyBreakdownConfig.attendanceMax === 0 &&
+      monthlyBreakdownConfig.performanceMax === 0 &&
+      monthlyBreakdownConfig.homeworkMax === 0);
+
   const updateMonthlyConfig = (
     updater: (prevCfg: MonthlyScoreSheetConfig) => MonthlyScoreSheetConfig
   ) => {
@@ -1301,75 +1308,103 @@ export const MonthlyScoreModule: React.FC<Props> = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Left: Score Weights & Session Count */}
               <div className="flex flex-wrap items-center gap-3">
-                <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
-                  <span className="font-semibold text-slate-700">ពិន្ទុពេញ៖</span>
-                  <label className="inline-flex items-center gap-1">
-                    <span>ប្រឡង</span>
-                    <input
-                      type="number"
-                      value={monthlyBreakdownConfig.examMax}
-                      onChange={(e) =>
-                        updateMonthlyConfig((c) => ({
-                          ...c,
-                          examMax: Math.max(0, Number(e.target.value) || 0),
-                        }))
-                      }
-                      className="w-11 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
-                    />
-                  </label>
-                  <span>+</span>
-                  <label className="inline-flex items-center gap-1">
-                    <span>វត្តមាន</span>
-                    <input
-                      type="number"
-                      value={monthlyBreakdownConfig.attendanceMax}
-                      onChange={(e) =>
-                        updateMonthlyConfig((c) => ({
-                          ...c,
-                          attendanceMax: Math.max(0, Number(e.target.value) || 0),
-                        }))
-                      }
-                      className="w-10 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
-                    />
-                  </label>
-                  <span>+</span>
-                  <label className="inline-flex items-center gap-1">
-                    <span>សកម្មភាព</span>
-                    <input
-                      type="number"
-                      value={monthlyBreakdownConfig.performanceMax}
-                      onChange={(e) =>
-                        updateMonthlyConfig((c) => ({
-                          ...c,
-                          performanceMax: Math.max(0, Number(e.target.value) || 0),
-                        }))
-                      }
-                      className="w-10 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
-                    />
-                  </label>
-                  <span>+</span>
-                  <label className="inline-flex items-center gap-1">
-                    <span>កិច្ចការផ្ទះ</span>
-                    <input
-                      type="number"
-                      value={monthlyBreakdownConfig.homeworkMax}
-                      onChange={(e) =>
-                        updateMonthlyConfig((c) => ({
-                          ...c,
-                          homeworkMax: Math.max(0, Number(e.target.value) || 0),
-                        }))
-                      }
-                      className="w-10 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
-                    />
-                  </label>
-                  <span className="font-bold text-indigo-700 ml-1">
-                    ={' '}
-                    {monthlyBreakdownConfig.examMax +
-                      monthlyBreakdownConfig.attendanceMax +
-                      monthlyBreakdownConfig.performanceMax +
-                      monthlyBreakdownConfig.homeworkMax}
-                  </span>
-                </div>
+                {isExamOnlyMonthlyMode ? (
+                  <div className="flex flex-wrap items-center gap-2 bg-indigo-50/70 border border-indigo-200 rounded-md px-2.5 py-1.5">
+                    <span className="font-bold text-indigo-950">គោលការណ៍ចាប់ពីខែធ្នូ៖</span>
+                    <label className="inline-flex items-center gap-1">
+                      <span className="font-semibold text-indigo-900">
+                        ប្រឡង (ពិន្ទុពេញ)
+                      </span>
+                      <input
+                        type="number"
+                        value={monthlyBreakdownConfig.examMax}
+                        onChange={(e) =>
+                          updateMonthlyConfig((c) => ({
+                            ...c,
+                            examMax: Math.max(0, Number(e.target.value) || 0),
+                            attendanceMax: 0,
+                            performanceMax: 0,
+                            homeworkMax: 0,
+                          }))
+                        }
+                        className="w-12 px-1 py-0.5 border border-indigo-300 rounded text-center font-bold bg-white"
+                      />
+                    </label>
+                    <span className="text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded px-2 py-0.5">
+                      សកម្មភាព · វត្តមាន · កិច្ចការផ្ទះ៖ កត់ត្រាតែចំនួនដង (មិនគិតពិន្ទុ)
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
+                    <span className="font-semibold text-slate-700">ពិន្ទុពេញ៖</span>
+                    <label className="inline-flex items-center gap-1">
+                      <span>ប្រឡង</span>
+                      <input
+                        type="number"
+                        value={monthlyBreakdownConfig.examMax}
+                        onChange={(e) =>
+                          updateMonthlyConfig((c) => ({
+                            ...c,
+                            examMax: Math.max(0, Number(e.target.value) || 0),
+                          }))
+                        }
+                        className="w-11 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
+                      />
+                    </label>
+                    <span>+</span>
+                    <label className="inline-flex items-center gap-1">
+                      <span>វត្តមាន</span>
+                      <input
+                        type="number"
+                        value={monthlyBreakdownConfig.attendanceMax}
+                        onChange={(e) =>
+                          updateMonthlyConfig((c) => ({
+                            ...c,
+                            attendanceMax: Math.max(0, Number(e.target.value) || 0),
+                          }))
+                        }
+                        className="w-10 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
+                      />
+                    </label>
+                    <span>+</span>
+                    <label className="inline-flex items-center gap-1">
+                      <span>សកម្មភាព</span>
+                      <input
+                        type="number"
+                        value={monthlyBreakdownConfig.performanceMax}
+                        onChange={(e) =>
+                          updateMonthlyConfig((c) => ({
+                            ...c,
+                            performanceMax: Math.max(0, Number(e.target.value) || 0),
+                          }))
+                        }
+                        className="w-10 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
+                      />
+                    </label>
+                    <span>+</span>
+                    <label className="inline-flex items-center gap-1">
+                      <span>កិច្ចការផ្ទះ</span>
+                      <input
+                        type="number"
+                        value={monthlyBreakdownConfig.homeworkMax}
+                        onChange={(e) =>
+                          updateMonthlyConfig((c) => ({
+                            ...c,
+                            homeworkMax: Math.max(0, Number(e.target.value) || 0),
+                          }))
+                        }
+                        className="w-10 px-1 py-0.5 border border-slate-300 rounded text-center font-bold bg-white"
+                      />
+                    </label>
+                    <span className="font-bold text-indigo-700 ml-1">
+                      ={' '}
+                      {monthlyBreakdownConfig.examMax +
+                        monthlyBreakdownConfig.attendanceMax +
+                        monthlyBreakdownConfig.performanceMax +
+                        monthlyBreakdownConfig.homeworkMax}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2.5 py-1.5">
                   <span className="font-semibold text-slate-700">ចំនួនដង/ខែ៖</span>
@@ -1481,18 +1516,36 @@ export const MonthlyScoreModule: React.FC<Props> = ({
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold pt-1">
                 <div>
-                  មុខវិជ្ជា ៖ {state.schoolInfo.subjectNameKh} (ពិន្ទុពេញ{' '}
-                  {formatNumeral(
-                    monthlyBreakdownConfig.examMax +
-                      monthlyBreakdownConfig.attendanceMax +
-                      monthlyBreakdownConfig.performanceMax +
-                      monthlyBreakdownConfig.homeworkMax,
-                    state.useKhmerNumerals
+                  {isExamOnlyMonthlyMode ? (
+                    <>
+                      មុខវិជ្ជា ៖ {state.schoolInfo.subjectNameKh} (ពិន្ទុពេញ{' '}
+                      {formatNumeral(
+                        monthlyBreakdownConfig.examMax +
+                          monthlyBreakdownConfig.attendanceMax +
+                          monthlyBreakdownConfig.performanceMax +
+                          monthlyBreakdownConfig.homeworkMax,
+                        state.useKhmerNumerals
+                      )}
+                      ៖ ប្រឡង{' '}
+                      {formatNumeral(monthlyBreakdownConfig.examMax, state.useKhmerNumerals)}{' '}
+                      ពិន្ទុផ្ទាល់ · សកម្មភាព/វត្តមាន/កិច្ចការផ្ទះ កត់ត្រាតែចំនួនដង)
+                    </>
+                  ) : (
+                    <>
+                      មុខវិជ្ជា ៖ {state.schoolInfo.subjectNameKh} (ពិន្ទុពេញ{' '}
+                      {formatNumeral(
+                        monthlyBreakdownConfig.examMax +
+                          monthlyBreakdownConfig.attendanceMax +
+                          monthlyBreakdownConfig.performanceMax +
+                          monthlyBreakdownConfig.homeworkMax,
+                        state.useKhmerNumerals
+                      )}
+                      ៖ ប្រឡង {formatNumeral(monthlyBreakdownConfig.examMax, state.useKhmerNumerals)} + វត្តមាន{' '}
+                      {formatNumeral(monthlyBreakdownConfig.attendanceMax, state.useKhmerNumerals)} + សកម្មភាពក្នុងថ្នាក់{' '}
+                      {formatNumeral(monthlyBreakdownConfig.performanceMax, state.useKhmerNumerals)} + កិច្ចការផ្ទះ{' '}
+                      {formatNumeral(monthlyBreakdownConfig.homeworkMax, state.useKhmerNumerals)})
+                    </>
                   )}
-                  ៖ ប្រឡង {formatNumeral(monthlyBreakdownConfig.examMax, state.useKhmerNumerals)} + វត្តមាន{' '}
-                  {formatNumeral(monthlyBreakdownConfig.attendanceMax, state.useKhmerNumerals)} + សកម្មភាពក្នុងថ្នាក់{' '}
-                  {formatNumeral(monthlyBreakdownConfig.performanceMax, state.useKhmerNumerals)} + កិច្ចការផ្ទះ{' '}
-                  {formatNumeral(monthlyBreakdownConfig.homeworkMax, state.useKhmerNumerals)})
                 </div>
                 <div>
                   គណនាពិន្ទុត្រឹមថ្ងៃទី ៖{' '}
@@ -1543,19 +1596,25 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                       rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
                       className="py-1.5 px-1.5 text-center border border-black bg-emerald-50/50 whitespace-nowrap"
                     >
-                      សកម្មភាព ({monthlyBreakdownConfig.performanceMax})
+                      {isExamOnlyMonthlyMode
+                        ? 'សកម្មភាព (ចំនួនដង)'
+                        : `សកម្មភាព (${monthlyBreakdownConfig.performanceMax})`}
                     </th>
                     <th
                       rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
                       className="py-1.5 px-1.5 text-center border border-black bg-sky-50/50 whitespace-nowrap"
                     >
-                      វត្តមាន ({monthlyBreakdownConfig.attendanceMax})
+                      {isExamOnlyMonthlyMode
+                        ? 'វត្តមាន (ចំនួនដង)'
+                        : `វត្តមាន (${monthlyBreakdownConfig.attendanceMax})`}
                     </th>
                     <th
                       rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
                       className="py-1.5 px-1.5 text-center border border-black bg-amber-50/50 whitespace-nowrap"
                     >
-                      កិច្ចការផ្ទះ ({monthlyBreakdownConfig.homeworkMax})
+                      {isExamOnlyMonthlyMode
+                        ? 'កិច្ចការផ្ទះ (ចំនួនដង)'
+                        : `កិច្ចការផ្ទះ (${monthlyBreakdownConfig.homeworkMax})`}
                     </th>
                     <th
                       rowSpan={monthlyBreakdownConfig.sessionCount > 0 ? 2 : 1}
@@ -1756,79 +1815,158 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                         );
                       })}
 
-                      {/* 1. Classroom Performance Score (10 pts) */}
-                      <td className="p-0.5 text-center border border-black bg-emerald-50/20">
-                        <input
-                          type="text"
-                          value={formatNumeral(row.performanceScore, state.useKhmerNumerals)}
-                          onChange={(e) => {
-                            const val = parseRawScoreInput(
-                              e.target.value,
-                              monthlyBreakdownConfig.performanceMax
-                            );
-                            updateStudentMonthlyEntryAndSyncTotal(
-                              row.studentId,
-                              (prevEntry) => ({
-                                ...prevEntry,
-                                performanceScoreOverride:
-                                  typeof val === 'number' ? val : null,
-                                totalScoreOverride: null,
-                              })
-                            );
-                          }}
-                          className="w-full py-1 px-1 text-center font-mono font-bold text-emerald-900 bg-transparent rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                        />
-                      </td>
+                      {/* 1. Classroom Performance (Score in Nov, Count-only from Dec+) */}
+                      {isExamOnlyMonthlyMode ? (
+                        <td
+                          className="py-1 px-1.5 text-center border border-black bg-emerald-50/20 font-mono font-bold text-emerald-900 text-[11px]"
+                          title={`✓ ${row.performanceGoodCount} · ○ ${row.performanceHalfCount} · ✗ ${row.performanceBadCount}`}
+                        >
+                          {formatNumeral(
+                            row.performanceGoodCount,
+                            state.useKhmerNumerals
+                          )}
+                          /
+                          {formatNumeral(
+                            row.activeSessionsCount,
+                            state.useKhmerNumerals
+                          )}{' '}
+                          ដង
+                          {(row.performanceHalfCount > 0 ||
+                            row.performanceBadCount > 0) && (
+                            <span className="ml-1 text-[10px] font-normal text-slate-600 no-print">
+                              (○
+                              {formatNumeral(
+                                row.performanceHalfCount,
+                                state.useKhmerNumerals
+                              )}{' '}
+                              ✗
+                              {formatNumeral(
+                                row.performanceBadCount,
+                                state.useKhmerNumerals
+                              )}
+                              )
+                            </span>
+                          )}
+                        </td>
+                      ) : (
+                        <td className="p-0.5 text-center border border-black bg-emerald-50/20">
+                          <input
+                            type="text"
+                            value={formatNumeral(
+                              row.performanceScore,
+                              state.useKhmerNumerals
+                            )}
+                            onChange={(e) => {
+                              const val = parseRawScoreInput(
+                                e.target.value,
+                                monthlyBreakdownConfig.performanceMax
+                              );
+                              updateStudentMonthlyEntryAndSyncTotal(
+                                row.studentId,
+                                (prevEntry) => ({
+                                  ...prevEntry,
+                                  performanceScoreOverride:
+                                    typeof val === 'number' ? val : null,
+                                  totalScoreOverride: null,
+                                })
+                              );
+                            }}
+                            className="w-full py-1 px-1 text-center font-mono font-bold text-emerald-900 bg-transparent rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                          />
+                        </td>
+                      )}
 
-                      {/* 2. Attendance Score (5 pts) */}
-                      <td className="p-0.5 text-center border border-black bg-sky-50/20">
-                        <input
-                          type="text"
-                          value={formatNumeral(row.attendanceScore, state.useKhmerNumerals)}
-                          onChange={(e) => {
-                            const val = parseRawScoreInput(
-                              e.target.value,
-                              monthlyBreakdownConfig.attendanceMax
-                            );
-                            updateStudentMonthlyEntryAndSyncTotal(
-                              row.studentId,
-                              (prevEntry) => ({
-                                ...prevEntry,
-                                attendanceScoreOverride:
-                                  typeof val === 'number' ? val : null,
-                                totalScoreOverride: null,
-                              })
-                            );
-                          }}
-                          className="w-full py-1 px-1 text-center font-mono font-bold text-sky-900 bg-transparent rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-600"
-                        />
-                      </td>
+                      {/* 2. Attendance (Score in Nov, Count-only from Dec+) */}
+                      {isExamOnlyMonthlyMode ? (
+                        <td
+                          className="py-1 px-1.5 text-center border border-black bg-sky-50/20 font-mono font-bold text-sky-900 text-[11px]"
+                          title={`មក: ${row.attendancePresentCount} · យឺត: ${row.attendanceLateCount} · ច្បាប់: ${row.attendanceExcusedCount} · អត់ច្បាប់: ${row.attendanceUnexcusedCount}`}
+                        >
+                          {formatNumeral(
+                            row.attendancePresentCount + row.attendanceLateCount,
+                            state.useKhmerNumerals
+                          )}
+                          /
+                          {formatNumeral(
+                            row.attendanceRecordedCount || row.activeSessionsCount,
+                            state.useKhmerNumerals
+                          )}{' '}
+                          ដង
+                        </td>
+                      ) : (
+                        <td className="p-0.5 text-center border border-black bg-sky-50/20">
+                          <input
+                            type="text"
+                            value={formatNumeral(
+                              row.attendanceScore,
+                              state.useKhmerNumerals
+                            )}
+                            onChange={(e) => {
+                              const val = parseRawScoreInput(
+                                e.target.value,
+                                monthlyBreakdownConfig.attendanceMax
+                              );
+                              updateStudentMonthlyEntryAndSyncTotal(
+                                row.studentId,
+                                (prevEntry) => ({
+                                  ...prevEntry,
+                                  attendanceScoreOverride:
+                                    typeof val === 'number' ? val : null,
+                                  totalScoreOverride: null,
+                                })
+                              );
+                            }}
+                            className="w-full py-1 px-1 text-center font-mono font-bold text-sky-900 bg-transparent rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-sky-600"
+                          />
+                        </td>
+                      )}
 
-                      {/* 3. Homework Score (10 pts) */}
-                      <td className="p-0.5 text-center border border-black bg-amber-50/20">
-                        <input
-                          type="text"
-                          value={formatNumeral(row.homeworkScore, state.useKhmerNumerals)}
-                          onChange={(e) => {
-                            const val = parseRawScoreInput(
-                              e.target.value,
-                              monthlyBreakdownConfig.homeworkMax
-                            );
-                            updateStudentMonthlyEntryAndSyncTotal(
-                              row.studentId,
-                              (prevEntry) => ({
-                                ...prevEntry,
-                                homeworkScoreOverride:
-                                  typeof val === 'number' ? val : null,
-                                totalScoreOverride: null,
-                              })
-                            );
-                          }}
-                          className="w-full py-1 px-1 text-center font-mono font-bold text-amber-900 bg-transparent rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-600"
-                        />
-                      </td>
+                      {/* 3. Homework (Score in Nov, Count-only from Dec+) */}
+                      {isExamOnlyMonthlyMode ? (
+                        <td
+                          className="py-1 px-1.5 text-center border border-black bg-amber-50/20 font-mono font-bold text-amber-900 text-[11px]"
+                          title={`ប្រគល់កិច្ចការផ្ទះ ${row.homeworkSubmittedCount}/${row.homeworkTotalCount} ដង (មិនគិតពិន្ទុ)`}
+                        >
+                          {formatNumeral(
+                            row.homeworkSubmittedCount,
+                            state.useKhmerNumerals
+                          )}
+                          /
+                          {formatNumeral(
+                            row.homeworkTotalCount,
+                            state.useKhmerNumerals
+                          )}{' '}
+                          ដង
+                        </td>
+                      ) : (
+                        <td className="p-0.5 text-center border border-black bg-amber-50/20">
+                          <input
+                            type="text"
+                            value={formatNumeral(
+                              row.homeworkScore,
+                              state.useKhmerNumerals
+                            )}
+                            onChange={(e) => {
+                              const val = parseRawScoreInput(
+                                e.target.value,
+                                monthlyBreakdownConfig.homeworkMax
+                              );
+                              updateStudentMonthlyEntryAndSyncTotal(
+                                row.studentId,
+                                (prevEntry) => ({
+                                  ...prevEntry,
+                                  homeworkScoreOverride:
+                                    typeof val === 'number' ? val : null,
+                                  totalScoreOverride: null,
+                                })
+                              );
+                            }}
+                            className="w-full py-1 px-1 text-center font-mono font-bold text-amber-900 bg-transparent rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-amber-600"
+                          />
+                        </td>
+                      )}
 
-                      {/* 4. Exam Score (25 pts) */}
+                      {/* 4. Exam Score (25 in Nov, or direct 50/100 from Dec+) */}
                       <td className="p-0.5 text-center border border-black bg-purple-50/20">
                         <input
                           type="text"
@@ -1856,7 +1994,7 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                         />
                       </td>
 
-                      {/* 5. Total Monthly Score (50 pts) */}
+                      {/* 5. Total Monthly Score (50 / 100 pts) */}
                       <td className="p-0.5 text-center border border-black bg-slate-100/80">
                         <input
                           type="text"
@@ -1874,11 +2012,18 @@ export const MonthlyScoreModule: React.FC<Props> = ({
                             const val = parseRawScoreInput(e.target.value, maxTotal);
                             updateStudentMonthlyEntryAndSyncTotal(
                               row.studentId,
-                              (prevEntry) => ({
-                                ...prevEntry,
-                                totalScoreOverride:
-                                  typeof val === 'number' ? val : null,
-                              })
+                              (prevEntry) =>
+                                isExamOnlyMonthlyMode
+                                  ? {
+                                      ...prevEntry,
+                                      examScore: val,
+                                      totalScoreOverride: null,
+                                    }
+                                  : {
+                                      ...prevEntry,
+                                      totalScoreOverride:
+                                        typeof val === 'number' ? val : null,
+                                    }
                             );
                           }}
                           className="w-full py-1 px-1 text-center font-mono font-extrabold text-slate-950 bg-transparent rounded focus:bg-white focus:outline-none focus:ring-1 focus:ring-slate-900"

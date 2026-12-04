@@ -171,6 +171,17 @@ export function getClassMaxScore(
 }
 
 /**
+ * Starting from December ('dec') onwards, monthly scoring uses exam-only grading:
+ * - Grade 8 & Grade 9 (50-pt scale): Full score = 50 (Exam = 50 points directly).
+ * - Grade 10 (100-pt scale): Full score = 100 (Exam = 100 points directly).
+ * - Classroom performance, attendance, and homework only record counts/times and do NOT add score points.
+ * November ('nov') keeps the multi-component breakdown (25+5+10+10=50 / 50+10+20+20=100).
+ */
+export function isExamOnlyScoringMonth(monthId: string): boolean {
+  return Boolean(monthId && monthId !== 'nov');
+}
+
+/**
  * Determine Grade Letter (A-F) from a percentage (0-100) and configurable thresholds
  */
 export function getGradeFromPercentage(
@@ -629,7 +640,11 @@ export function resolveStudentStandardEvaluation(
   // បំណិនសម្បទា (Skill Score, Max 5):
   // "បំណិនសម្បទា 看学生的作业情况，低于布置作业的数量分数也跟这低បំណិនសម្បទា 满分5分"
   const savedBreakdown = state.monthlyScoreBreakdowns?.[classId]?.[monthId]?.[student.id];
-  const homeworkMax = scoreCfg?.homeworkMax || 10;
+  const resolvedScoreCfg = getResolvedMonthlyScoreConfig(state, classId, monthId);
+  const homeworkMax = resolvedScoreCfg.homeworkMax;
+  const hwSheetCfgForEval = getResolvedMonthlyHomeworkConfig(state, classId, monthId);
+  const hwTrackerEntryForEval =
+    state.monthlyHomeworkTrackers?.[classId]?.[monthId]?.[student.id];
 
   let autoSkillScore: number | null = null;
   if (isDropped) {
@@ -637,6 +652,7 @@ export function resolveStudentStandardEvaluation(
   } else if (isNeverPresent || rawMonthScore === 'ABS') {
     autoSkillScore = 0;
   } else if (
+    homeworkMax > 0 &&
     savedBreakdown?.homeworkScoreOverride !== undefined &&
     savedBreakdown?.homeworkScoreOverride !== null
   ) {
@@ -644,6 +660,17 @@ export function resolveStudentStandardEvaluation(
       0,
       Math.min(1, savedBreakdown.homeworkScoreOverride / homeworkMax)
     );
+    autoSkillScore = Math.round(ratio * 5);
+  } else if (
+    hwTrackerEntryForEval &&
+    hwSheetCfgForEval &&
+    hwSheetCfgForEval.sessionCount > 0
+  ) {
+    let subCount = 0;
+    for (let s = 1; s <= hwSheetCfgForEval.sessionCount; s++) {
+      if (hwTrackerEntryForEval.submissions?.[s]) subCount += 1;
+    }
+    const ratio = Math.max(0, Math.min(1, subCount / hwSheetCfgForEval.sessionCount));
     autoSkillScore = Math.round(ratio * 5);
   } else if (assignedHwRecords.length > 0) {
     const ratio = Math.max(
@@ -657,13 +684,14 @@ export function resolveStudentStandardEvaluation(
 
   // ចរិយាសម្បទា (Attitude Score, Max 5):
   // "ចរិយាសម្បទា看他们的表现，表现不好，分数也跟个低（满分5分）。"
-  const performanceMax = scoreCfg?.performanceMax || 10;
+  const performanceMax = resolvedScoreCfg.performanceMax;
   let autoAttitudeScore: number | null = null;
   if (isDropped) {
     autoAttitudeScore = null;
   } else if (isNeverPresent || rawMonthScore === 'ABS') {
     autoAttitudeScore = 0;
   } else if (
+    performanceMax > 0 &&
     savedBreakdown?.performanceScoreOverride !== undefined &&
     savedBreakdown?.performanceScoreOverride !== null
   ) {
@@ -1806,8 +1834,10 @@ export function generateAutoSessionDatesForMonth(
 
 /**
  * Resolve the MonthlyScoreSheetConfig for a given class and month.
- * Defaults to 50-point scale (Exam 25 + Attendance 5 + Classroom Performance 10 + Homework 10 = 50)
- * for Grade 8 & Grade 9, and 100-point scale (50 + 10 + 20 + 20 = 100) for Grade 10 (unless configured to 50).
+ * - November ('nov'): Grade 8 & 9 = 50 pts (25 + 5 + 10 + 10); Grade 10 = 100 pts (50 + 10 + 20 + 20).
+ * - December ('dec') onwards: Exam-only grading:
+ *   - Grade 8 & 9 = 50 pts (Exam 50 directly; Attendance / Classroom Performance / Homework count-only = 0).
+ *   - Grade 10 = 100 pts (Exam 100 directly; Attendance / Classroom Performance / Homework count-only = 0).
  */
 export function getResolvedMonthlyScoreConfig(
   state: AppDatabaseState,
@@ -1819,6 +1849,7 @@ export function getResolvedMonthlyScoreConfig(
   const existing = state.monthlyScoreConfigs?.[classId]?.[monthId];
   const maxScore = getClassMaxScore(cls);
   const is50Scale = maxScore === 50;
+  const examOnlyMonth = isExamOnlyScoringMonth(monthId);
 
   const activeAcademicYear =
     state.academicTerms?.find((t) => t.id === state.currentTermId)?.nameKh ||
@@ -1849,32 +1880,73 @@ export function getResolvedMonthlyScoreConfig(
   const isLegacy50On100Class =
     !is50Scale &&
     existing &&
-    existing.examMax === 25 &&
-    existing.attendanceMax === 5 &&
-    existing.performanceMax === 10 &&
-    existing.homeworkMax === 10;
+    ((existing.examMax === 25 &&
+      existing.attendanceMax === 5 &&
+      existing.performanceMax === 10 &&
+      existing.homeworkMax === 10) ||
+      (existing.examMax === 50 &&
+        existing.attendanceMax === 0 &&
+        existing.performanceMax === 0 &&
+        existing.homeworkMax === 0));
+
+  const isLegacyWeightedConfig =
+    Boolean(existing) &&
+    ((existing!.examMax === 25 &&
+      existing!.attendanceMax === 5 &&
+      existing!.performanceMax === 10 &&
+      existing!.homeworkMax === 10) ||
+      (existing!.examMax === 50 &&
+        existing!.attendanceMax === 10 &&
+        existing!.performanceMax === 20 &&
+        existing!.homeworkMax === 20));
 
   const savedScoringEnd =
     existing?.scoringEndDate && existing.scoringEndDate.startsWith(expectedYearPrefix)
       ? existing.scoringEndDate
       : '';
 
+  if (examOnlyMonth) {
+    const defaultExamOnlyMax = is50Scale ? 50 : 100;
+    const useExamOnlyDefaults =
+      !existing || isLegacyWeightedConfig || isLegacy50On100Class;
+    return {
+      examMax: useExamOnlyDefaults
+        ? defaultExamOnlyMax
+        : existing.examMax ?? defaultExamOnlyMax,
+      attendanceMax: useExamOnlyDefaults ? 0 : existing.attendanceMax ?? 0,
+      performanceMax: useExamOnlyDefaults ? 0 : existing.performanceMax ?? 0,
+      homeworkMax: useExamOnlyDefaults ? 0 : existing.homeworkMax ?? 0,
+      sessionCount,
+      sessionDates: mergedSessionDates,
+      scoringEndDate:
+        savedScoringEnd || mergedSessionDates[sessionCount] || autoDates.scoringEndDate,
+      isScoringFinished: existing?.isScoringFinished ?? false,
+    };
+  }
+
   return {
     examMax: isLegacy50On100Class ? 50 : existing?.examMax ?? (is50Scale ? 25 : 50),
-    attendanceMax: isLegacy50On100Class ? 10 : existing?.attendanceMax ?? (is50Scale ? 5 : 10),
-    performanceMax: isLegacy50On100Class ? 20 : existing?.performanceMax ?? (is50Scale ? 10 : 20),
-    homeworkMax: isLegacy50On100Class ? 20 : existing?.homeworkMax ?? (is50Scale ? 10 : 20),
+    attendanceMax: isLegacy50On100Class
+      ? 10
+      : existing?.attendanceMax ?? (is50Scale ? 5 : 10),
+    performanceMax: isLegacy50On100Class
+      ? 20
+      : existing?.performanceMax ?? (is50Scale ? 10 : 20),
+    homeworkMax: isLegacy50On100Class
+      ? 20
+      : existing?.homeworkMax ?? (is50Scale ? 10 : 20),
     sessionCount,
     sessionDates: mergedSessionDates,
-    scoringEndDate: savedScoringEnd || mergedSessionDates[sessionCount] || autoDates.scoringEndDate,
+    scoringEndDate:
+      savedScoringEnd || mergedSessionDates[sessionCount] || autoDates.scoringEndDate,
     isScoringFinished: existing?.isScoringFinished ?? false,
   };
 }
 
 /**
  * Resolve the MonthlyHomeworkSheetConfig for a given class and month.
- * Defaults to 10-point scale for Grade 8 & Grade 9, and 20-point scale for Grade 10.
- * Default session count is 4 (can be set to 4 or 5 by teacher).
+ * - November ('nov'): Defaults to 10-point scale for Grade 8 & Grade 9, and 20-point scale for Grade 10.
+ * - December ('dec') onwards: Count-only mode (maxScore = 0; does not contribute score points).
  */
 export function getResolvedMonthlyHomeworkConfig(
   state: AppDatabaseState,
@@ -1886,7 +1958,8 @@ export function getResolvedMonthlyHomeworkConfig(
   const existing = state.monthlyHomeworkConfigs?.[classId]?.[monthId];
   const maxScore = getClassMaxScore(cls);
   const isGrade10 = maxScore === 100 || cls?.gradeLevel === 10;
-  const defaultHomeworkMax = isGrade10 ? 20 : 10;
+  const examOnlyMonth = isExamOnlyScoringMonth(monthId);
+  const defaultHomeworkMax = examOnlyMonth ? 0 : isGrade10 ? 20 : 10;
 
   const activeAcademicYear =
     state.academicTerms?.find((t) => t.id === state.currentTermId)?.nameKh ||
@@ -1911,10 +1984,13 @@ export function getResolvedMonthlyHomeworkConfig(
     }
   }
 
+  const isLegacyHomeworkScore =
+    examOnlyMonth && (existing?.maxScore === 10 || existing?.maxScore === 20);
+
   return {
     sessionCount,
     sessionDates: mergedDates,
-    maxScore: existing?.maxScore ?? defaultHomeworkMax,
+    maxScore: isLegacyHomeworkScore ? 0 : existing?.maxScore ?? defaultHomeworkMax,
     titles: existing?.titles || {},
   };
 }
@@ -1929,6 +2005,17 @@ export interface ResolvedStudentMonthlyBreakdown {
   note: string;
   performanceMarks: Record<number, ClassroomPerformanceMark>;
   activeSessionsCount: number;
+  performanceGoodCount: number;
+  performanceHalfCount: number;
+  performanceBadCount: number;
+  performanceMarkedCount: number;
+  attendancePresentCount: number;
+  attendanceLateCount: number;
+  attendanceExcusedCount: number;
+  attendanceUnexcusedCount: number;
+  attendanceRecordedCount: number;
+  homeworkSubmittedCount: number;
+  homeworkTotalCount: number;
   examScore: ScoreValue;
   attendanceScore: number;
   performanceScore: number;
@@ -1947,6 +2034,8 @@ export interface ResolvedStudentMonthlyBreakdown {
 /**
  * Resolve a single student's monthly score breakdown (考试 + 考勤 + 课堂表现 + 作业 = 总分)
  * and classroom performance marks (✓ good = 1.0, ○ half = 0.5, ✗ bad = 0.0).
+ * For December onwards (or whenever non-exam max weights are 0), performance/attendance/homework
+ * track counts only and contribute 0 score points.
  */
 export function resolveStudentMonthlyBreakdown(
   state: AppDatabaseState,
@@ -1970,11 +2059,11 @@ export function resolveStudentMonthlyBreakdown(
       activeSessionIndices.push(s);
     }
   }
-  if (activeSessionIndices.length === 0) {
+  if (activeSessionIndices.length === 0 && cfg.sessionCount > 0) {
     for (let s = 1; s <= cfg.sessionCount; s++) activeSessionIndices.push(s);
   }
 
-  // 1. Resolve Classroom Performance Marks (✓ good, ○ half, ✗ bad)
+  // 1. Resolve Classroom Performance Marks (✓ good, ○ half, ✗ bad) & counts
   const attMap = state.attendance[classId]?.[monthId]?.[student.id] || {};
   const resolvedEval = resolveStudentStandardEvaluation(state, classId, monthId, student);
   const performanceMarks: Record<number, ClassroomPerformanceMark> = {};
@@ -1986,7 +2075,6 @@ export function resolveStudentMonthlyBreakdown(
     } else if (isDroppedOrNeverPresent) {
       performanceMarks[s] = 'bad';
     } else {
-      // Infer initial mark from attendance & student performance level so table is ready to use
       const att = attMap[s];
       if (att === 'U') {
         performanceMarks[s] = 'bad';
@@ -2000,109 +2088,176 @@ export function resolveStudentMonthlyBreakdown(
     }
   }
 
-  // Calculate Classroom Performance Score out of cfg.performanceMax (e.g. 10)
-  let computedPerformanceScore = 0;
+  let performanceGoodCount = 0;
+  let performanceHalfCount = 0;
+  let performanceBadCount = 0;
+  let performanceMarkedCount = 0;
   let markedCount = 0;
   let earnedPerfUnits = 0;
+
   for (const s of activeSessionIndices) {
     const mark = performanceMarks[s];
     if (mark === 'good') {
       earnedPerfUnits += 1;
       markedCount += 1;
+      performanceGoodCount += 1;
+      performanceMarkedCount += 1;
     } else if (mark === 'half') {
       earnedPerfUnits += 0.5;
       markedCount += 1;
+      performanceHalfCount += 1;
+      performanceMarkedCount += 1;
     } else if (mark === 'bad') {
       earnedPerfUnits += 0;
       markedCount += 1;
+      performanceBadCount += 1;
+      performanceMarkedCount += 1;
     } else if (cfg.isScoringFinished) {
-      // If scoring is finished, unmarked sessions count in denominator
       markedCount += 1;
     }
   }
-  const perfDenom = markedCount > 0 ? markedCount : activeSessionIndices.length || 1;
-  computedPerformanceScore =
-    Math.round(((earnedPerfUnits / perfDenom) * cfg.performanceMax) * 10) / 10;
 
-  const performanceScore =
-    savedEntry.performanceScoreOverride !== undefined &&
-    savedEntry.performanceScoreOverride !== null
-      ? savedEntry.performanceScoreOverride
-      : computedPerformanceScore;
+  let performanceScore = 0;
+  if (cfg.performanceMax > 0) {
+    const perfDenom = markedCount > 0 ? markedCount : activeSessionIndices.length || 1;
+    const computedPerformanceScore =
+      activeSessionIndices.length > 0 || markedCount > 0
+        ? Math.round(((earnedPerfUnits / perfDenom) * cfg.performanceMax) * 10) / 10
+        : 0;
+    performanceScore =
+      savedEntry.performanceScoreOverride !== undefined &&
+      savedEntry.performanceScoreOverride !== null
+        ? savedEntry.performanceScoreOverride
+        : computedPerformanceScore;
+  }
 
-  // 2. Calculate Attendance Score out of cfg.attendanceMax (e.g. 5)
+  // 2. Attendance counts & score
   let earnedAttUnits = 0;
   let recordedAttSessions = 0;
-  for (const s of activeSessionIndices) {
+  let attendancePresentCount = 0;
+  let attendanceLateCount = 0;
+  let attendanceExcusedCount = 0;
+  let attendanceUnexcusedCount = 0;
+
+  const attIndicesToCheck =
+    activeSessionIndices.length > 0
+      ? activeSessionIndices
+      : Object.keys(attMap)
+          .map((k) => Number(k))
+          .filter((n) => !Number.isNaN(n) && n > 0);
+
+  for (const s of attIndicesToCheck) {
     const st = attMap[s];
     if (st === 'P') {
       earnedAttUnits += 1;
       recordedAttSessions += 1;
-    } else if (st === 'E' || st === 'L') {
+      attendancePresentCount += 1;
+    } else if (st === 'L') {
       earnedAttUnits += 0.5;
       recordedAttSessions += 1;
+      attendanceLateCount += 1;
+    } else if (st === 'E') {
+      earnedAttUnits += 0.5;
+      recordedAttSessions += 1;
+      attendanceExcusedCount += 1;
     } else if (st === 'U') {
       earnedAttUnits += 0;
       recordedAttSessions += 1;
+      attendanceUnexcusedCount += 1;
     }
   }
-  let computedAttendanceScore = cfg.attendanceMax;
-  if (isDroppedOrNeverPresent) {
-    computedAttendanceScore = 0;
-  } else if (recordedAttSessions > 0) {
-    computedAttendanceScore =
-      Math.round(((earnedAttUnits / recordedAttSessions) * cfg.attendanceMax) * 10) / 10;
+  if (isDroppedOrNeverPresent && recordedAttSessions === 0 && activeSessionIndices.length > 0) {
+    attendanceUnexcusedCount = activeSessionIndices.length;
+    recordedAttSessions = activeSessionIndices.length;
   }
-  const attendanceScore =
-    savedEntry.attendanceScoreOverride !== undefined &&
-    savedEntry.attendanceScoreOverride !== null
-      ? savedEntry.attendanceScoreOverride
-      : computedAttendanceScore;
 
-  // 3. Calculate Homework Score out of cfg.homeworkMax (e.g. 10 for Grade 8/9, 20 for Grade 10)
+  let attendanceScore = 0;
+  if (cfg.attendanceMax > 0) {
+    let computedAttendanceScore = cfg.attendanceMax;
+    if (isDroppedOrNeverPresent) {
+      computedAttendanceScore = 0;
+    } else if (recordedAttSessions > 0) {
+      computedAttendanceScore =
+        Math.round(((earnedAttUnits / recordedAttSessions) * cfg.attendanceMax) * 10) / 10;
+    }
+    attendanceScore =
+      savedEntry.attendanceScoreOverride !== undefined &&
+      savedEntry.attendanceScoreOverride !== null
+        ? savedEntry.attendanceScoreOverride
+        : computedAttendanceScore;
+  }
+
+  // 3. Homework counts & score
   const monthCfg = state.months.find((m) => m.id === monthId);
   const hwSheetCfg = getResolvedMonthlyHomeworkConfig(state, classId, monthId);
   const hwTrackerEntry = state.monthlyHomeworkTrackers?.[classId]?.[monthId]?.[student.id];
 
-  let computedHomeworkScore = cfg.homeworkMax;
-  let hasHwTracker = false;
-  if (isDroppedOrNeverPresent) {
-    computedHomeworkScore = 0;
-    hasHwTracker = true;
-  } else if (
+  let homeworkSubmittedCount = 0;
+  let homeworkTotalCount = hwSheetCfg?.sessionCount ?? 0;
+
+  const hwRecords = (state.dailyHomeworkRecords || []).filter((r) => {
+    if (r.classId !== classId || !r.assigned) return false;
+    if (cfg.scoringEndDate && r.date > cfg.scoringEndDate) return false;
+    if (!monthCfg) return true;
+    const dt = new Date(r.date + 'T12:00:00');
+    return !Number.isNaN(dt.getTime()) && dt.getMonth() === monthCfg.monthIndex;
+  });
+
+  if (
     hwSheetCfg &&
     hwSheetCfg.sessionCount === 0 &&
     state.monthlyHomeworkConfigs?.[classId]?.[monthId]?.sessionCount === 0
   ) {
-    hasHwTracker = true;
-    computedHomeworkScore =
-      hwTrackerEntry?.scoreOverride !== undefined &&
-      hwTrackerEntry?.scoreOverride !== null
-        ? hwTrackerEntry.scoreOverride
-        : 0;
+    homeworkTotalCount = 0;
+    homeworkSubmittedCount = 0;
   } else if (hwTrackerEntry && hwSheetCfg && hwSheetCfg.sessionCount > 0) {
-    hasHwTracker = true;
-    if (hwTrackerEntry.scoreOverride !== undefined && hwTrackerEntry.scoreOverride !== null) {
-      computedHomeworkScore = hwTrackerEntry.scoreOverride;
-    } else {
-      let subCount = 0;
-      for (let s = 1; s <= hwSheetCfg.sessionCount; s++) {
-        if (hwTrackerEntry.submissions?.[s]) subCount++;
-      }
-      const effectiveHwMax = hwSheetCfg.maxScore ?? cfg.homeworkMax;
-      computedHomeworkScore =
-        Math.round(((subCount / hwSheetCfg.sessionCount) * effectiveHwMax) * 10) / 10;
+    homeworkTotalCount = hwSheetCfg.sessionCount;
+    for (let s = 1; s <= hwSheetCfg.sessionCount; s++) {
+      if (hwTrackerEntry.submissions?.[s]) homeworkSubmittedCount += 1;
     }
-  } else {
-    const hwRecords = (state.dailyHomeworkRecords || []).filter((r) => {
-      if (r.classId !== classId || !r.assigned) return false;
-      if (cfg.scoringEndDate && r.date > cfg.scoringEndDate) return false;
-      if (!monthCfg) return true;
-      const dt = new Date(r.date + 'T12:00:00');
-      return !Number.isNaN(dt.getTime()) && dt.getMonth() === monthCfg.monthIndex;
-    });
+  } else if (hwRecords.length > 0) {
+    homeworkTotalCount = hwRecords.length;
+    for (const r of hwRecords) {
+      const sub = r.submissions?.[student.id];
+      if (sub === 'submitted' || sub === 'late') homeworkSubmittedCount += 1;
+    }
+  } else if (!isDroppedOrNeverPresent && resolvedEval.completedTasks && homeworkTotalCount > 0) {
+    homeworkSubmittedCount = homeworkTotalCount;
+  }
 
-    if (hwRecords.length > 0) {
+  let homeworkScore = 0;
+  if (cfg.homeworkMax > 0) {
+    let computedHomeworkScore = cfg.homeworkMax;
+    let hasHwTracker = false;
+    if (isDroppedOrNeverPresent) {
+      computedHomeworkScore = 0;
+      hasHwTracker = true;
+    } else if (
+      hwSheetCfg &&
+      hwSheetCfg.sessionCount === 0 &&
+      state.monthlyHomeworkConfigs?.[classId]?.[monthId]?.sessionCount === 0
+    ) {
+      hasHwTracker = true;
+      computedHomeworkScore =
+        hwTrackerEntry?.scoreOverride !== undefined &&
+        hwTrackerEntry?.scoreOverride !== null
+          ? hwTrackerEntry.scoreOverride
+          : 0;
+    } else if (hwTrackerEntry && hwSheetCfg && hwSheetCfg.sessionCount > 0) {
+      hasHwTracker = true;
+      if (
+        hwTrackerEntry.scoreOverride !== undefined &&
+        hwTrackerEntry.scoreOverride !== null
+      ) {
+        computedHomeworkScore = hwTrackerEntry.scoreOverride;
+      } else {
+        const effectiveHwMax = hwSheetCfg.maxScore ?? cfg.homeworkMax;
+        computedHomeworkScore =
+          Math.round(
+            ((homeworkSubmittedCount / hwSheetCfg.sessionCount) * effectiveHwMax) * 10
+          ) / 10;
+      }
+    } else if (hwRecords.length > 0) {
       let earnedHw = 0;
       for (const r of hwRecords) {
         const sub = r.submissions?.[student.id];
@@ -2114,19 +2269,24 @@ export function resolveStudentMonthlyBreakdown(
     } else {
       computedHomeworkScore = resolvedEval.completedTasks ? cfg.homeworkMax : 0;
     }
-  }
-  const homeworkScore =
-    hasHwTracker
+
+    homeworkScore = hasHwTracker
       ? computedHomeworkScore
       : savedEntry.homeworkScoreOverride !== undefined &&
         savedEntry.homeworkScoreOverride !== null
       ? savedEntry.homeworkScoreOverride
       : computedHomeworkScore;
+  }
 
-  // 4. Resolve Exam Score out of cfg.examMax (e.g. 25)
+  // 4. Resolve Exam Score out of cfg.examMax (e.g. 25 in Nov, or 50/100 from Dec onwards)
+  const isExamOnlyMode =
+    cfg.attendanceMax === 0 && cfg.performanceMax === 0 && cfg.homeworkMax === 0;
   let examScore: ScoreValue = null;
   if (savedEntry.examScore !== undefined) {
-    examScore = savedEntry.examScore;
+    examScore =
+      typeof savedEntry.examScore === 'number'
+        ? Math.max(0, Math.min(cfg.examMax, savedEntry.examScore))
+        : savedEntry.examScore;
   } else if (existingMonthScore === 'ABS') {
     examScore = 'ABS';
   } else if (typeof existingMonthScore === 'number') {
@@ -2148,7 +2308,9 @@ export function resolveStudentMonthlyBreakdown(
   if (savedEntry.totalScoreOverride !== undefined && savedEntry.totalScoreOverride !== null) {
     totalScore = savedEntry.totalScoreOverride;
   } else if (examScore === 'ABS') {
-    totalScore = Math.round((attendanceScore + performanceScore + homeworkScore) * 10) / 10;
+    totalScore = isExamOnlyMode
+      ? 'ABS'
+      : Math.round((attendanceScore + performanceScore + homeworkScore) * 10) / 10;
   } else if (typeof examScore === 'number') {
     totalScore = Math.min(
       maxTotal,
@@ -2175,6 +2337,17 @@ export function resolveStudentMonthlyBreakdown(
     note: student.note,
     performanceMarks,
     activeSessionsCount: activeSessionIndices.length,
+    performanceGoodCount,
+    performanceHalfCount,
+    performanceBadCount,
+    performanceMarkedCount,
+    attendancePresentCount,
+    attendanceLateCount,
+    attendanceExcusedCount,
+    attendanceUnexcusedCount,
+    attendanceRecordedCount: recordedAttSessions,
+    homeworkSubmittedCount,
+    homeworkTotalCount,
     examScore,
     attendanceScore,
     performanceScore,
@@ -2183,12 +2356,15 @@ export function resolveStudentMonthlyBreakdown(
     grade,
     hasExamOverride: savedEntry.examScore !== undefined,
     hasAttendanceOverride:
+      cfg.attendanceMax > 0 &&
       savedEntry.attendanceScoreOverride !== undefined &&
       savedEntry.attendanceScoreOverride !== null,
     hasPerformanceOverride:
+      cfg.performanceMax > 0 &&
       savedEntry.performanceScoreOverride !== undefined &&
       savedEntry.performanceScoreOverride !== null,
     hasHomeworkOverride:
+      cfg.homeworkMax > 0 &&
       savedEntry.homeworkScoreOverride !== undefined &&
       savedEntry.homeworkScoreOverride !== null,
     hasTotalOverride:

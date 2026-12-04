@@ -35,6 +35,7 @@ import {
   formatNumeral as formatNum,
   generateAutoSessionDatesForMonth,
   getResolvedMonthlyHomeworkConfig,
+  isExamOnlyScoringMonth,
   sortStudentsByKhmerName,
   syncWeeklyLogsFromDailyHomework,
 } from '../utils/calculations';
@@ -125,7 +126,8 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
     [state, currentClass?.id, selectedMonthId]
   );
 
-  const maxScore = monthlyConfig.maxScore ?? (isGrade10 ? 20 : 10);
+  const isCountOnlyMonth = isExamOnlyScoringMonth(selectedMonthId);
+  const maxScore = isCountOnlyMonth ? 0 : monthlyConfig.maxScore ?? (isGrade10 ? 20 : 10);
 
   const activeAcademicYear =
     state.academicTerms?.find((t) => t.id === state.currentTermId)?.nameKh ||
@@ -199,6 +201,7 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
     isDropped: boolean,
     sessCount = monthlyConfig.sessionCount
   ) => {
+    if (isCountOnlyMonth || maxScore <= 0) return 0;
     if (isDropped) return 0;
     if (override !== null && override !== undefined) return override;
     if (sessCount <= 0) return 0;
@@ -261,12 +264,9 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
           ...existing,
           submissions: subs,
         };
-        const newHwScore = computeHwScore(
-          subs,
-          existing.scoreOverride,
-          isDropped,
-          cnt
-        );
+        const newHwScore = isCountOnlyMonth
+          ? null
+          : computeHwScore(subs, existing.scoreOverride, isDropped, cnt);
         const prevBreakdown = monthBreakdowns[stu.id] || {
           performanceMarks: {},
           examScore: null,
@@ -330,7 +330,9 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
           submissions: nextSubs,
         };
 
-        const newScore = computeHwScore(nextSubs, existing.scoreOverride, isDropped);
+        const newScore = isCountOnlyMonth
+          ? null
+          : computeHwScore(nextSubs, existing.scoreOverride, isDropped);
         const prevBreakdown = monthBreakdowns[stu.id] || {
           performanceMarks: {},
           examScore: null,
@@ -387,7 +389,9 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
           submissions: nextSubs,
         };
 
-        const newScore = computeHwScore(nextSubs, existing.scoreOverride, isDropped);
+        const newScore = isCountOnlyMonth
+          ? null
+          : computeHwScore(nextSubs, existing.scoreOverride, isDropped);
         const prevBreakdown = monthBreakdowns[stu.id] || {
           performanceMarks: {},
           examScore: null,
@@ -448,7 +452,9 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
       const isDropped = Boolean(
         stu?.status === 'dropped' || (stu?.note || '').includes('មិនដែលមករៀន')
       );
-      const newHwScore = computeHwScore(nextSubs, existing.scoreOverride, isDropped);
+      const newHwScore = isCountOnlyMonth
+        ? null
+        : computeHwScore(nextSubs, existing.scoreOverride, isDropped);
 
       const prevBreakdown = monthBreakdowns[studentId] || {
         performanceMarks: {},
@@ -536,7 +542,9 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
       const isDropped = Boolean(
         stu?.status === 'dropped' || (stu?.note || '').includes('មិនដែលមករៀន')
       );
-      const newHwScore = computeHwScore(existing.submissions, parsed, isDropped);
+      const newHwScore = isCountOnlyMonth
+        ? null
+        : computeHwScore(existing.submissions, parsed, isDropped);
 
       const prevBreakdown = monthBreakdowns[studentId] || {
         performanceMarks: {},
@@ -579,10 +587,14 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
           if (entry?.submissions?.[s]) subCount++;
         }
         const autoScore =
-          sessCount > 0
+          !isCountOnlyMonth && sessCount > 0
             ? Number(((subCount / sessCount) * maxScore).toFixed(1))
             : 0;
-        const score = isDropped ? 0 : entry?.scoreOverride ?? autoScore;
+        const score = isCountOnlyMonth
+          ? null
+          : isDropped
+          ? 0
+          : entry?.scoreOverride ?? autoScore;
 
         const existingEntry = monthBreakdowns[stu.id] || {
           performanceMarks: {},
@@ -606,9 +618,13 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
       };
     });
     setSyncMessage(
-      `បានធ្វើសមកាលកម្មពិន្ទុកិច្ចការផ្ទះថ្នាក់ ${currentClass.name} ខែ ${
-        selectedMonth?.nameKh || selectedMonthId
-      } ទៅកាន់តារាងពិន្ទុប្រចាំខែរួចរាល់! (已同步至月度成绩册)`
+      isCountOnlyMonth
+        ? `បានធ្វើសមកាលកម្មចំនួនដងកិច្ចការផ្ទះថ្នាក់ ${currentClass.name} ខែ ${
+            selectedMonth?.nameKh || selectedMonthId
+          } ទៅតារាងប្រចាំខែរួចរាល់ (កត់ត្រាតែចំនួនដង · មិនគិតពិន្ទុ)!`
+        : `បានធ្វើសមកាលកម្មពិន្ទុកិច្ចការផ្ទះថ្នាក់ ${currentClass.name} ខែ ${
+            selectedMonth?.nameKh || selectedMonthId
+          } ទៅកាន់តារាងពិន្ទុប្រចាំខែរួចរាល់! (已同步至月度成绩册)`
     );
     window.setTimeout(() => setSyncMessage(null), 5000);
   };
@@ -735,29 +751,37 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
               </div>
             </div>
 
-            {/* Max Score: 10 (G8/9) or 20 (G10) */}
-            <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-              <span className="text-xs font-bold text-slate-700">
-                ពិន្ទុពេញ (满分):
-              </span>
-              <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">
-                {maxScore} ពិន្ទុ ({isGrade10 ? '10年级满分20分' : '9年级/8年级满分10分'})
-              </span>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={maxScore}
-                onChange={(e) =>
-                  updateMonthlyConfig((c) => ({
-                    ...c,
-                    maxScore: Math.max(1, Number(e.target.value) || (isGrade10 ? 20 : 10)),
-                  }))
-                }
-                title="កែសម្រួលពិន្ទុពេញ (修改满分)"
-                className="w-14 px-1.5 py-0.5 text-xs text-center border border-slate-300 rounded bg-white font-bold"
-              />
-            </div>
+            {/* Max Score: 10 (G8/9) or 20 (G10) in Nov; Count-only from Dec+ */}
+            {isCountOnlyMonth ? (
+              <div className="flex items-center gap-2 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200">
+                <span className="text-xs font-bold text-amber-900">
+                  ខែធ្នូតទៅ៖ កត់ត្រាតែចំនួនដង (只记录次数 · មិនគិតពិន្ទុប្រចាំខែ)
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                <span className="text-xs font-bold text-slate-700">
+                  ពិន្ទុពេញ (满分):
+                </span>
+                <span className="px-2.5 py-1 rounded-md text-xs font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">
+                  {maxScore} ពិន្ទុ ({isGrade10 ? '10年级满分20分' : '9年级/8年级满分10分'})
+                </span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={maxScore}
+                  onChange={(e) =>
+                    updateMonthlyConfig((c) => ({
+                      ...c,
+                      maxScore: Math.max(1, Number(e.target.value) || (isGrade10 ? 20 : 10)),
+                    }))
+                  }
+                  title="កែសម្រួលពិន្ទុពេញ (修改满分)"
+                  className="w-14 px-1.5 py-0.5 text-xs text-center border border-slate-300 rounded bg-white font-bold"
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -822,13 +846,34 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
           </div>
         </div>
         <div className="bg-white p-3 rounded-xl border border-slate-200">
-          <div className="text-xs text-slate-500 font-medium">មធ្យមភាគពិន្ទុកិច្ចការ (平均分)</div>
-          <div className="text-lg font-bold text-indigo-700">
-            {formatNum(avgScore, state.useKhmerNumerals)}{' '}
-            <span className="text-xs font-normal text-slate-500">
-              / {formatNum(maxScore, state.useKhmerNumerals)}
-            </span>
-          </div>
+          {isCountOnlyMonth ? (
+            <>
+              <div className="text-xs text-slate-500 font-medium">
+                មធ្យមភាគប្រគល់ (平均提交次数)
+              </div>
+              <div className="text-lg font-bold text-indigo-700">
+                {formatNum(
+                  classStudents.length > 0
+                    ? Number((totalAllSubmissions / classStudents.length).toFixed(1))
+                    : 0,
+                  state.useKhmerNumerals
+                )}{' '}
+                <span className="text-xs font-normal text-slate-500">
+                  / {formatNum(monthlyConfig.sessionCount, state.useKhmerNumerals)} លើក (មិនគិតពិន្ទុ)
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-xs text-slate-500 font-medium">មធ្យមភាគពិន្ទុកិច្ចការ (平均分)</div>
+              <div className="text-lg font-bold text-indigo-700">
+                {formatNum(avgScore, state.useKhmerNumerals)}{' '}
+                <span className="text-xs font-normal text-slate-500">
+                  / {formatNum(maxScore, state.useKhmerNumerals)}
+                </span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -911,7 +956,7 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
                   rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
                   className="py-2 px-2 text-center border border-black bg-indigo-50/60 w-24 whitespace-nowrap"
                 >
-                  ពិន្ទុ ({maxScore})
+                  {isCountOnlyMonth ? 'ស្ថានភាព (កត់ត្រាដង)' : `ពិន្ទុ (${maxScore})`}
                 </th>
                 <th
                   rowSpan={monthlyConfig.sessionCount > 0 ? 2 : 1}
@@ -1065,30 +1110,36 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
                       {formatNum(ratePct, state.useKhmerNumerals)}%
                     </td>
 
-                    {/* Homework Score */}
+                    {/* Homework Score / Count-Only */}
                     <td className="py-1 px-1.5 text-center border border-black font-mono font-bold align-middle bg-indigo-50/20">
-                      <div className="flex items-center justify-center gap-1">
-                        <span
-                          className={`text-xs font-bold ${
-                            displayScore === maxScore
-                              ? 'text-emerald-700'
-                              : displayScore > 0
-                              ? 'text-indigo-700'
-                              : 'text-rose-600'
-                          }`}
-                        >
-                          {formatNum(displayScore, state.useKhmerNumerals)}
+                      {isCountOnlyMonth ? (
+                        <span className="text-[11px] font-semibold text-slate-700">
+                          {formatNum(subCount, state.useKhmerNumerals)} ដង
                         </span>
-                        {entry?.scoreOverride !== undefined && entry?.scoreOverride !== null && (
+                      ) : (
+                        <div className="flex items-center justify-center gap-1">
                           <span
-                            className="text-[9px] px-1 rounded bg-amber-100 text-amber-800 no-print font-sans cursor-pointer"
-                            title="ពិន្ទុកែសម្រួលដោយដៃ (点击重置为自动)"
-                            onClick={() => handleStudentScoreOverride(stu.id, '')}
+                            className={`text-xs font-bold ${
+                              displayScore === maxScore
+                                ? 'text-emerald-700'
+                                : displayScore > 0
+                                ? 'text-indigo-700'
+                                : 'text-rose-600'
+                            }`}
                           >
-                            កែ
+                            {formatNum(displayScore, state.useKhmerNumerals)}
                           </span>
-                        )}
-                      </div>
+                          {entry?.scoreOverride !== undefined && entry?.scoreOverride !== null && (
+                            <span
+                              className="text-[9px] px-1 rounded bg-amber-100 text-amber-800 no-print font-sans cursor-pointer"
+                              title="ពិន្ទុកែសម្រួលដោយដៃ (点击重置为自动)"
+                              onClick={() => handleStudentScoreOverride(stu.id, '')}
+                            >
+                              កែ
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     {/* Notes */}
@@ -1133,10 +1184,12 @@ const MonthlyHomeworkTableView: React.FC<MonthlyHomeworkTableViewProps> = ({
                   {formatNum(avgRatePct, state.useKhmerNumerals)}%
                 </td>
                 <td className="py-2 px-1 text-center border border-black font-mono font-bold text-indigo-900 bg-indigo-50/40">
-                  {formatNum(avgScore, state.useKhmerNumerals)}
+                  {isCountOnlyMonth ? '-' : formatNum(avgScore, state.useKhmerNumerals)}
                 </td>
                 <td className="py-2 px-2 border border-black text-slate-600 text-[11px]">
-                  ពិន្ទុពេញ {formatNum(maxScore, state.useKhmerNumerals)} ពិន្ទុ
+                  {isCountOnlyMonth
+                    ? 'កត់ត្រាតែចំនួនដង (មិនគិតពិន្ទុ)'
+                    : `ពិន្ទុពេញ ${formatNum(maxScore, state.useKhmerNumerals)} ពិន្ទុ`}
                 </td>
               </tr>
             </tfoot>
@@ -1465,10 +1518,16 @@ export const HomeworkTrackerModule: React.FC<Props> = ({
         for (let s = 1; s <= sessCount; s++) {
           if (entry?.submissions?.[s]) subCount++;
         }
-        const autoScore = Number(
-          ((subCount / sessCount) * maxHomeworkScore).toFixed(1)
-        );
-        const score = isDropped ? 0 : entry?.scoreOverride ?? autoScore;
+        const isCountOnly = isExamOnlyScoringMonth(selectedMonthId);
+        const autoScore =
+          !isCountOnly && sessCount > 0
+            ? Number(((subCount / sessCount) * maxHomeworkScore).toFixed(1))
+            : 0;
+        const score = isCountOnly
+          ? null
+          : isDropped
+          ? 0
+          : entry?.scoreOverride ?? autoScore;
 
         const existingEntry = monthBreakdowns[stu.id] || {
           performanceMarks: {},

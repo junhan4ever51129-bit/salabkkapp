@@ -6708,7 +6708,7 @@ export function generateDefaultMonthlyHomeworkConfigs(
       configs[cls.id][m.id] = {
         sessionCount: def.sessionCount,
         sessionDates: { ...def.dates },
-        maxScore,
+        maxScore: m.id === 'nov' ? maxScore : 0,
         titles: { ...def.titles },
       };
     });

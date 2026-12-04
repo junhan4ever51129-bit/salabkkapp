@@ -14,6 +14,7 @@ import {
   getClassMaxScore,
   getResolvedAnnualClassroomPlan,
   getResolvedMonthlyScoreConfig,
+  isExamOnlyScoringMonth,
   isoToDdMmYyyy,
   normalizeTeacherDutyReport,
   resolveStudentStandardEvaluation,
@@ -1079,6 +1080,8 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
     enabledMonths[0] ||
     state.months[0];
 
+  const isExamOnlyMode = isExamOnlyScoringMonth(activeMonth.id);
+
   const classPages = state.classes.map((cls) => {
     const cfg = getResolvedMonthlyScoreConfig(state, cls.id, activeMonth.id);
     const maxTotal = cfg.examMax + cfg.attendanceMax + cfg.performanceMax + cfg.homeworkMax;
@@ -1088,6 +1091,9 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
       activeMonth.nameKh,
       activeMonth.id
     ).padStart(2, '0');
+    const examOnlyPage =
+      isExamOnlyMode ||
+      (cfg.attendanceMax === 0 && cfg.performanceMax === 0 && cfg.homeworkMax === 0);
 
     const sessionIndices = Array.from({ length: cfg.sessionCount }, (_, i) => i + 1);
     const sessionHeaders = sessionIndices.map((s) => {
@@ -1102,13 +1108,17 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
     const hasPerfCols = cfg.sessionCount > 0;
     const hRowSpan = hasPerfCols ? 2 : 1;
 
+    const formulaText = examOnlyPage
+      ? `មុខវិជ្ជា ៖ ${state.schoolInfo.subjectNameKh} (ពិន្ទុពេញ ${formatNumeral(maxTotal, state.useKhmerNumerals)}៖ ប្រឡង ${formatNumeral(cfg.examMax, state.useKhmerNumerals)} ពិន្ទុផ្ទាល់ · សកម្មភាព/វត្តមាន/កិច្ចការផ្ទះ កត់ត្រាតែចំនួនដង)`
+      : `មុខវិជ្ជា ៖ ${state.schoolInfo.subjectNameKh} (ពិន្ទុពេញ ${maxTotal}៖ ប្រឡង ${cfg.examMax} + វត្តមាន ${cfg.attendanceMax} + សកម្មភាពក្នុងថ្នាក់ ${cfg.performanceMax} + កិច្ចការផ្ទះ ${cfg.homeworkMax})`;
+
     const lines: string[] = [
       getOfficialHeaderMarkdown(state),
       ``,
       `# តារាងពិន្ទុប្រចាំខែលម្អិត និង សកម្មភាពក្នុងថ្នាក់រៀន`,
       `## ថ្នាក់ទី ${cls.name} · ខែ ${activeMonth.nameKh} · ឆ្នាំសិក្សា : ${state.schoolInfo.academicYear}`,
-      `<div style="display:flex;justify-content:space-between;font-weight:700;margin:6px 0;"><div>មុខវិជ្ជា ៖ ${state.schoolInfo.subjectNameKh} (ពិន្ទុពេញ ${maxTotal}៖ ប្រឡង ${cfg.examMax} + វត្តមាន ${cfg.attendanceMax} + សកម្មភាពក្នុងថ្នាក់ ${cfg.performanceMax} + កិច្ចការផ្ទះ ${cfg.homeworkMax})</div><div>ថ្ងៃបញ្ចប់ការគណនាពិន្ទុ ៖ ${isoToDdMmYyyy(cfg.scoringEndDate)}</div></div>`,
-      `<div style="font-size:9pt;margin-bottom:6px;">សញ្ញាសកម្មភាពក្នុងថ្នាក់៖ <strong>✓</strong> = ល្អ (ពេញពិន្ទុ) · <strong>○</strong> = មធ្យម/ល្អពាក់កណ្តាល (ពាក់កណ្តាលពិន្ទុ) · <strong>✗</strong> = ខ្សោយ (០ពិន្ទុ) | សិស្សសរុប ${rows.length} នាក់ (ស្រី ${femaleCount} នាក់)</div>`,
+      `<div style="display:flex;justify-content:space-between;font-weight:700;margin:6px 0;"><div>${formulaText}</div><div>ថ្ងៃបញ្ចប់ការគណនាពិន្ទុ ៖ ${isoToDdMmYyyy(cfg.scoringEndDate)}</div></div>`,
+      `<div style="font-size:9pt;margin-bottom:6px;">សញ្ញាសកម្មភាពក្នុងថ្នាក់៖ <strong>✓</strong> = ល្អ · <strong>○</strong> = មធ្យម/ល្អពាក់កណ្តាល · <strong>✗</strong> = ខ្សោយ | សិស្សសរុប ${rows.length} នាក់ (ស្រី ${femaleCount} នាក់)</div>`,
       `<table class="a4-table a4-singleline-table" border="1" cellspacing="0" cellpadding="3">`,
       `  <thead>`,
       `    <tr>`,
@@ -1120,9 +1130,9 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
             `      <th colspan="${cfg.sessionCount}" style="text-align:center;white-space:nowrap;">សកម្មភាពក្នុងថ្នាក់រៀន</th>`,
           ]
         : []),
-      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">សកម្មភាព (${cfg.performanceMax})</th>`,
-      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">វត្តមាន (${cfg.attendanceMax})</th>`,
-      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">កិច្ចការផ្ទះ (${cfg.homeworkMax})</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">${examOnlyPage ? 'សកម្មភាព (ចំនួនដង)' : `សកម្មភាព (${cfg.performanceMax})`}</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">${examOnlyPage ? 'វត្តមាន (ចំនួនដង)' : `វត្តមាន (${cfg.attendanceMax})`}</th>`,
+      `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">${examOnlyPage ? 'កិច្ចការផ្ទះ (ចំនួនដង)' : `កិច្ចការផ្ទះ (${cfg.homeworkMax})`}</th>`,
       `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ប្រឡង (${cfg.examMax})</th>`,
       `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ពិន្ទុសរុប (${maxTotal})</th>`,
       `      <th rowspan="${hRowSpan}" style="text-align:center;white-space:nowrap;">ចំ.ថ្នាក់</th>`,
@@ -1150,15 +1160,25 @@ export function generateMonthlyBreakdownAndPerformanceMarkdown(
         })
         .join('\n');
 
+      const perfCellText = examOnlyPage
+        ? `${formatNumeral(r.performanceGoodCount, state.useKhmerNumerals)}/${formatNumeral(r.activeSessionsCount, state.useKhmerNumerals)} ដង`
+        : formatNumeral(r.performanceScore, state.useKhmerNumerals);
+      const attCellText = examOnlyPage
+        ? `${formatNumeral(r.attendancePresentCount + r.attendanceLateCount, state.useKhmerNumerals)}/${formatNumeral(r.attendanceRecordedCount || r.activeSessionsCount, state.useKhmerNumerals)} ដង`
+        : formatNumeral(r.attendanceScore, state.useKhmerNumerals);
+      const hwCellText = examOnlyPage
+        ? `${formatNumeral(r.homeworkSubmittedCount, state.useKhmerNumerals)}/${formatNumeral(r.homeworkTotalCount, state.useKhmerNumerals)} ដង`
+        : formatNumeral(r.homeworkScore, state.useKhmerNumerals);
+
       lines.push(
         `    <tr>`,
         `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(idx + 1, state.useKhmerNumerals)}</td>`,
         `      <td style="white-space:nowrap;">${r.name}</td>`,
         `      <td style="text-align:center;white-space:nowrap;">${r.gender === 'F' ? 'ស' : 'ប'}</td>`,
         ...(markCells ? [markCells] : []),
-        `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(r.performanceScore, state.useKhmerNumerals)}</td>`,
-        `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(r.attendanceScore, state.useKhmerNumerals)}</td>`,
-        `      <td style="text-align:center;white-space:nowrap;">${formatNumeral(r.homeworkScore, state.useKhmerNumerals)}</td>`,
+        `      <td style="text-align:center;white-space:nowrap;">${perfCellText}</td>`,
+        `      <td style="text-align:center;white-space:nowrap;">${attCellText}</td>`,
+        `      <td style="text-align:center;white-space:nowrap;">${hwCellText}</td>`,
         `      <td style="text-align:center;white-space:nowrap;">${r.examScore === null ? '-' : formatNumeral(r.examScore, state.useKhmerNumerals)}</td>`,
         `      <td style="text-align:center;font-weight:700;white-space:nowrap;">${r.totalScore === null ? '-' : formatNumeral(r.totalScore, state.useKhmerNumerals)}</td>`,
         `      <td style="text-align:center;font-weight:700;white-space:nowrap;">${r.rank !== null ? formatNumeral(r.rank, state.useKhmerNumerals) : '-'}</td>`,
